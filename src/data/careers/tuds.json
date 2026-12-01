@@ -1,0 +1,50 @@
+{
+  "id": "tuds",
+  "name": "Tecnicatura Universitaria en Desarrollo de Software",
+  "planName": "Plan 32.3 · R.C.S. 13/2022",
+  "totalCredits": 102,
+  "subjects": [
+    { "code": "1700", "name": "Introducción a la Ingeniería en Computación", "cuatrimestre": 1, "credits": 4, "prereqs": [] },
+    { "code": "1701", "name": "Algoritmos y Programación I", "cuatrimestre": 1, "credits": 8, "prereqs": [] },
+    { "code": "592", "name": "Introducción a la Problemática del Mundo Contemporáneo", "cuatrimestre": 1, "credits": 4, "prereqs": [] },
+    { "code": "1702", "name": "Álgebra I", "cuatrimestre": 1, "credits": 4, "prereqs": [] },
+    { "code": "1703", "name": "Matemática Discreta", "cuatrimestre": 1, "credits": 4, "prereqs": [] },
+
+    { "code": "1704", "name": "Algoritmos y Programación II", "cuatrimestre": 2, "credits": 8, "prereqs": [["1701"]] },
+    { "code": "591", "name": "Problemas de Historia del Siglo XX", "cuatrimestre": 2, "credits": 4, "prereqs": [] },
+    { "code": "1705", "name": "Álgebra II", "cuatrimestre": 2, "credits": 4, "prereqs": [["1702"]] },
+    { "code": "1706", "name": "Diseño Lógico", "cuatrimestre": 2, "credits": 4, "prereqs": [["1701", "1700", "1703"]] },
+    { "code": "1707", "name": "Programación de bajo nivel", "cuatrimestre": 2, "credits": 4, "prereqs": [["1700"]] },
+
+    { "code": "1708", "name": "Análisis Matemático I", "cuatrimestre": 3, "credits": 8, "prereqs": [["1702"]] },
+    { "code": "1709", "name": "Estructura de Datos", "cuatrimestre": 3, "credits": 4, "prereqs": [["1704"]] },
+    { "code": "3", "name": "Cuestiones de Sociología, Economía y Política", "cuatrimestre": 3, "credits": 4, "prereqs": [] },
+    { "code": "1710", "name": "Arquitecturas de Computadoras I", "cuatrimestre": 3, "credits": 4, "prereqs": [["1706"]] },
+    { "code": "1737", "name": "Inglés Básico", "cuatrimestre": 3, "credits": 2, "prereqs": [] },
+
+    { "code": "1711", "name": "Análisis Matemático II", "cuatrimestre": 4, "credits": 8, "prereqs": [["1708"]] },
+    { "code": "2", "name": "Cultura Contemporánea", "cuatrimestre": 4, "credits": 4, "prereqs": [] },
+    { "code": "1714", "name": "Taller de lectoescritura", "cuatrimestre": 4, "credits": 2, "prereqs": [] },
+    { "code": "1738", "name": "Inglés Técnico", "cuatrimestre": 4, "credits": 2, "prereqs": [["1737"]] },
+    { "code": "1715", "name": "Sistemas Operativos", "cuatrimestre": 4, "credits": 4, "prereqs": [["1709", "1707"]] },
+
+    { "code": "1717", "name": "Base de Datos", "cuatrimestre": 5, "credits": 4, "prereqs": [["1709", "1738"]] },
+    { "code": "1718", "name": "Ingeniería de Software I", "cuatrimestre": 5, "credits": 4, "prereqs": [["1704", "1738"]] }
+  ],
+  "slots": [
+    {
+      "id": "1740",
+      "name": "Asignatura Optativa de Tecnicaturas",
+      "cuatrimestre": 4,
+      "credits": 4,
+      "options": [
+        { "code": "1739", "name": "Diseño de Páginas Web", "cuatrimestre": 4, "credits": 4, "prereqs": [["1704"]] },
+        { "code": "1243", "name": "Fundamentos de Computación", "cuatrimestre": 4, "credits": 4, "prereqs": [["1703"]] },
+        { "code": "1849", "name": "Arquitecturas Avanzadas", "cuatrimestre": 4, "credits": 4, "prereqs": [["1710"]] },
+        { "code": "1850", "name": "Inteligencia Artificial", "cuatrimestre": 4, "credits": 4, "prereqs": [] },
+        { "code": "1935", "name": "Soberanía y Geopolítica Tecnológica", "cuatrimestre": 4, "credits": 4, "prereqs": [] },
+        { "code": "1999", "name": "Matemática General", "cuatrimestre": 4, "credits": 4, "prereqs": [] }
+      ]
+    }
+  ]
+}

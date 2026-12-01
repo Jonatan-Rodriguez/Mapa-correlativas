@@ -1,0 +1,229 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ───────────── Tokens de diseño ─────────────
+   Triplets RGB (sin rgb()) para usarlos como colores 100 % opacos o con modificadores de Tailwind. */
+@layer base {
+  :root {
+    color-scheme: light;
+
+    --bg: 247 249 252;
+    --surface: 255 255 255;
+    --surface-2: 239 243 249;
+    --border: 224 230 240;
+    --border-strong: 198 207 222;
+    --fg: 15 23 42;
+    --muted: 71 85 105;
+
+    --year-bg: 238 243 250;
+    --year-border: 214 223 237;
+
+    /* Atenuado 100 % opaco (sin opacity en la tarjeta) */
+    --dim-bg: 244 246 250;
+    --dim-border: 225 230 239;
+    --dim-fg: 100 116 139;
+
+    --accent: 37 99 235;
+    --accent-fg: 255 255 255;
+    --accent-soft: 219 234 254;
+    --accent-soft-fg: 30 58 138;
+
+    --danger: 185 28 28;
+    --danger-bg: 254 242 242;
+    --danger-border: 252 165 165;
+    --danger-fg: 127 29 29;
+
+    --arrow-in: 37 99 235;
+    --arrow-out: 190 24 93;
+
+    /* Base neutra con tinte leve y borde del estado; relleno intenso solo para Aprobada */
+    --st-bloqueada-bg: 243 245 249;
+    --st-bloqueada-border: 205 214 227;
+    --st-bloqueada-fg: 64 78 99;
+    --st-bloqueada-muted: 84 99 121;
+
+    --st-disponible-bg: 255 255 255;
+    --st-disponible-border: 152 190 226;
+    --st-disponible-fg: 15 23 42;
+    --st-disponible-muted: 71 85 105;
+
+    --st-cursando-bg: 255 252 245;
+    --st-cursando-border: 230 162 28;
+    --st-cursando-fg: 28 32 42;
+    --st-cursando-muted: 112 78 26;
+
+    --st-regular-bg: 251 250 255;
+    --st-regular-border: 154 126 236;
+    --st-regular-fg: 28 27 48;
+    --st-regular-muted: 88 72 138;
+
+    --st-aprobada-bg: 196 241 218;
+    --st-aprobada-border: 16 185 129;
+    --st-aprobada-fg: 4 47 36;
+    --st-aprobada-muted: 11 86 63;
+
+    --shadow-card: 0 1px 2px rgb(15 23 42 / 0.05), 0 1px 3px rgb(15 23 42 / 0.05);
+    --shadow-pop: 0 10px 28px rgb(15 23 42 / 0.14), 0 2px 6px rgb(15 23 42 / 0.07);
+  }
+
+  .dark {
+    color-scheme: dark;
+
+    --bg: 8 12 23;
+    --surface: 16 24 42;
+    --surface-2: 27 38 59;
+    --border: 38 51 74;
+    --border-strong: 61 77 104;
+    --fg: 241 245 249;
+    --muted: 148 163 184;
+
+    --year-bg: 13 20 36;
+    --year-border: 33 46 70;
+
+    /* Atenuado 100 % opaco en modo oscuro */
+    --dim-bg: 14 21 37;
+    --dim-border: 29 40 60;
+    --dim-fg: 118 134 158;
+
+    --accent: 96 165 250;
+    --accent-fg: 8 12 23;
+    --accent-soft: 30 48 87;
+    --accent-soft-fg: 191 219 254;
+
+    --danger: 252 165 165;
+    --danger-bg: 69 18 22;
+    --danger-border: 153 45 45;
+    --danger-fg: 254 202 202;
+
+    --arrow-in: 96 165 250;
+    --arrow-out: 244 114 182;
+
+    /* Base neutra oscura con tinte leve y borde del estado; relleno intenso solo para Aprobada */
+    --st-bloqueada-bg: 15 21 36;
+    --st-bloqueada-border: 39 51 73;
+    --st-bloqueada-fg: 154 169 192;
+    --st-bloqueada-muted: 136 152 177;
+
+    --st-disponible-bg: 18 27 47;
+    --st-disponible-border: 58 94 140;
+    --st-disponible-fg: 238 242 249;
+    --st-disponible-muted: 156 172 194;
+
+    --st-cursando-bg: 24 27 41;
+    --st-cursando-border: 217 155 38;
+    --st-cursando-fg: 244 242 237;
+    --st-cursando-muted: 214 190 148;
+
+    --st-regular-bg: 22 25 48;
+    --st-regular-border: 142 114 238;
+    --st-regular-fg: 241 240 250;
+    --st-regular-muted: 188 180 226;
+
+    --st-aprobada-bg: 11 74 56;
+    --st-aprobada-border: 45 190 136;
+    --st-aprobada-fg: 220 252 236;
+    --st-aprobada-muted: 167 232 204;
+
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.38);
+    --shadow-pop: 0 14px 38px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.4);
+  }
+
+  html {
+    font-family: 'Inter Variable', Inter, ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
+    font-feature-settings: 'cv11', 'ss01';
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-bg text-fg antialiased;
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: 2px;
+  }
+}
+
+/* ───────────── Componentes reutilizables ───────────── */
+@layer components {
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-border-strong bg-surface px-3.5 py-2 text-sm font-medium text-fg shadow-card transition duration-150 hover:bg-surface-2 active:scale-[0.98] md:min-h-0;
+  }
+  .btn-icon {
+    @apply inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-border-strong bg-surface p-2 text-fg shadow-card transition duration-150 hover:bg-surface-2 active:scale-[0.98] md:min-h-0 md:min-w-0;
+  }
+  .btn-primary {
+    @apply border-transparent bg-accent text-accent-fg hover:bg-accent/90;
+  }
+  .btn-danger {
+    @apply border-danger-border bg-danger-bg text-danger-fg hover:bg-danger-bg/70;
+  }
+  .btn-ghost {
+    @apply border-transparent bg-transparent shadow-none hover:bg-surface-2;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full bg-fg/10 px-2 py-0.5 text-xs font-medium;
+  }
+}
+
+/* ───────────── Animaciones suaves ───────────── */
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+@keyframes drawer-in {
+  from { opacity: 0; transform: translateX(12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: scale(0.96) translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.anim-fade { animation: fade-in 0.2s ease-out; }
+.anim-pop { animation: pop-in 0.16s ease-out; }
+.anim-panel { animation: sheet-up 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (min-width: 768px) {
+  .anim-panel { animation-name: drawer-in; animation-duration: 0.2s; }
+}
+
+/* Sin animaciones para quien lo pide */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Barras de scroll finas, con los colores del tema */
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--border-strong)) transparent;
+}
+.scroll-thin::-webkit-scrollbar {
+  height: 10px;
+  width: 10px;
+}
+.scroll-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scroll-thin::-webkit-scrollbar-thumb {
+  background: rgb(var(--border-strong));
+  border-radius: 9999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+.scroll-thin::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--muted));
+  background-clip: content-box;
+}
