@@ -1,4 +1,5 @@
-﻿import { getVisualState } from './rules';
+import { getVisualState } from './rules';
+import { getStatus, isApproved } from './status';
 import type { Career, Progress, SlotChoices, VisualState } from './types';
 
 /**
@@ -18,4 +19,36 @@ export function countByState(career: Career, progress: Progress, choices: SlotCh
     }
   }
   return counts;
+}
+
+export interface SubjectsSummary {
+  approved: number;
+  total: number;
+}
+
+/**
+ * Materias aprobadas y totales desde los datos (subjects.length + slots.length).
+ * Cada slot cuenta como 1 materia y se considera aprobada cuando su opción elegida está aprobada.
+ * Admite un filtro opcional por cuatrimestre (p. ej. para contar por año).
+ */
+export function countApprovedSubjects(
+  career: Career,
+  progress: Progress,
+  choices: SlotChoices,
+  filter: (cuatrimestre: number) => boolean = () => true,
+): SubjectsSummary {
+  let approved = 0;
+  let total = 0;
+  for (const subject of career.subjects) {
+    if (!filter(subject.cuatrimestre)) continue;
+    total += 1;
+    if (isApproved(getStatus(progress, subject.code))) approved += 1;
+  }
+  for (const slot of career.slots) {
+    if (!filter(slot.cuatrimestre)) continue;
+    total += 1;
+    const chosen = slot.options.find((o) => o.code === choices[slot.id]);
+    if (chosen && isApproved(getStatus(progress, chosen.code))) approved += 1;
+  }
+  return { approved, total };
 }

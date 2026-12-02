@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import CareerMap from './components/CareerMap';
 import ConfirmDialog from './components/ConfirmDialog';
 import DetailPanel from './components/DetailPanel';
+import Footer from './components/Footer';
 import Header from './components/Header';
 import Legend, { LegendPopoverButton } from './components/Legend';
 import ListView from './components/ListView';
@@ -12,7 +13,7 @@ import type { View } from './components/ViewToggle';
 import { Icon } from './components/icons';
 import type { Selection } from './components/meta';
 import { DEFAULT_CAREER_ID, careers, getCareer } from './data/catalog';
-import { approvedCredits, countByState, creditsPercent, totalCredits } from './engine';
+import { approvedCredits, countApprovedSubjects, countByState, creditsPercent, totalCredits } from './engine';
 import type { Status } from './engine';
 import { downloadText, exportFilename } from './store/files';
 import { useProgress } from './store/progress';
@@ -80,7 +81,6 @@ export default function App() {
   const closePanel = useCallback(() => setSelection(null), []);
   const cancelPending = useCallback(() => setPending(null), []);
 
-  // El aviso de persistencia refleja el estado actual del almacenamiento (aparece y desaparece solo).
   useEffect(() => {
     const title = persistence.warning;
     if (title) notify({ kind: 'warning', title });
@@ -97,6 +97,11 @@ export default function App() {
     [career, state.statuses, state.slotChoices],
   );
 
+  const subjectsProgress = useMemo(
+    () => (career ? countApprovedSubjects(career, state.statuses, state.slotChoices) : { approved: 0, total: 0 }),
+    [career, state.statuses, state.slotChoices],
+  );
+
   if (!career) {
     return (
       <main className="mx-auto max-w-xl p-8">
@@ -109,6 +114,7 @@ export default function App() {
   }
 
   const approved = approvedCredits(career, state.statuses, state.slotChoices);
+  const planTotalCredits = totalCredits(career);
   const percent = creditsPercent(career, state.statuses, state.slotChoices);
 
   const handleCareerChange = (id: string) => {
@@ -122,7 +128,6 @@ export default function App() {
     notify({ kind: 'info', title: 'Progreso exportado. Guardá el archivo en un lugar seguro.' });
   };
 
-  // Se valida primero: si el archivo es inválido se informa de inmediato, sin pedir confirmación.
   const handleImportFile = async (file: File) => {
     let text: string;
     try {
@@ -165,7 +170,7 @@ export default function App() {
   const showArrowLegend = view === 'mapa' && (selection !== null || showAllEdges);
 
   return (
-    <div className="min-h-screen overflow-x-clip">
+    <div className="flex min-h-screen flex-col overflow-x-clip">
       <a
         href="#contenido"
         className="sr-only z-[70] rounded-lg bg-accent px-4 py-2 text-accent-fg focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
@@ -177,9 +182,11 @@ export default function App() {
         careerId={career.id}
         planName={career.planName}
         onCareerChange={handleCareerChange}
-        approved={approved}
-        total={totalCredits(career)}
-        percent={percent}
+        approvedSubjects={subjectsProgress.approved}
+        totalSubjects={subjectsProgress.total}
+        approvedCredits={approved}
+        totalCredits={planTotalCredits}
+        creditsPercent={percent}
         counts={counts}
         theme={theme}
         onToggleTheme={toggleTheme}
@@ -189,36 +196,38 @@ export default function App() {
       />
       <Notices notices={notices} onDismiss={dismiss} />
 
-      {/* Barra de herramientas única sin desbordar: en mobile oculta el toggle de flechas */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 sm:gap-3 sm:px-6 sm:pt-4">
-        <ViewToggle view={view} onChange={setView} />
-        <div className="flex items-center gap-2">
-          {view === 'mapa' && (
-            <button
-              type="button"
-              aria-pressed={showAllEdges}
-              onClick={() => setShowAllEdges((v) => !v)}
-              className={`btn !hidden !py-1.5 text-sm md:!inline-flex ${
-                showAllEdges ? '!border-accent !bg-accent-soft !text-accent-soft-fg' : ''
-              }`}
-            >
-              <Icon name="eye" className="h-4 w-4" />
-              <span>Mostrar todas las correlativas</span>
-            </button>
-          )}
-          <LegendPopoverButton />
+      {/* Barra de herramientas fija (sticky): selector ancho completo en mobile + ícono ⓘ Leyenda al lado */}
+      <div className="sticky top-0 z-30 border-b border-border/80 bg-bg/95 px-4 py-2 backdrop-blur sm:px-6 md:py-2.5">
+        <div className="flex items-center justify-between gap-2 md:gap-3">
+          <ViewToggle view={view} onChange={setView} />
+          <div className="flex shrink-0 items-center gap-2">
+            {view === 'mapa' && (
+              <button
+                type="button"
+                aria-pressed={showAllEdges}
+                onClick={() => setShowAllEdges((v) => !v)}
+                className={`btn !hidden !py-1.5 text-sm md:!inline-flex ${
+                  showAllEdges ? '!border-accent !bg-accent-soft !text-accent-soft-fg' : ''
+                }`}
+              >
+                <Icon name="eye" className="h-4 w-4" />
+                <span>Mostrar todas las correlativas</span>
+              </button>
+            )}
+            <LegendPopoverButton />
+          </div>
         </div>
       </div>
 
-      {/* Fila compacta: 5 chips de estado + mini leyenda (solo con selección o "Mostrar todas") */}
-      <div className="px-4 pb-1 pt-2.5 sm:px-6">
+      {/* Chips de estado y mini leyenda condicional (solo en escritorio) */}
+      <div className="hidden px-4 pb-1 pt-2.5 sm:px-6 md:block">
         <Legend showArrowLegend={showArrowLegend} />
       </div>
 
       {/* Ayuda inicial chica: solo hasta la primera interacción */}
       {!hintSeen && (
-        <div className="px-4 pt-1.5 sm:px-6">
-          <div className="inline-flex max-w-full items-center gap-2 rounded-lg border border-border bg-surface pl-3 pr-1 py-0.5 text-xs text-muted md:pr-2 md:py-1">
+        <div className="px-4 pt-2 sm:px-6">
+          <div className="inline-flex max-w-full items-center gap-2 rounded-lg border border-border bg-surface py-0.5 pl-3 pr-1 text-xs text-muted md:py-1 md:pr-2">
             <span>Tocá una materia para marcar su estado y ver qué correlativas necesita o desbloquea.</span>
             <button
               type="button"
@@ -267,6 +276,8 @@ export default function App() {
           />
         )}
       </div>
+
+      <Footer careerId={career.id} planName={career.planName} />
 
       {pending?.kind === 'reset' && (
         <ConfirmDialog

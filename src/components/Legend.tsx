@@ -2,7 +2,10 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Icon, StateIcon } from './icons';
 import { STATE_CLASS, STATE_HINT, STATE_LABEL, STATE_ORDER } from './meta';
 
-/** Botón "Leyenda" con ícono ⓘ que abre un popover accesible con los 7 estados y sus descripciones. */
+/**
+ * Botón de Leyenda (ícono ⓘ en mobile, ícono + texto en escritorio) que abre un popover
+ * accesible con los 7 estados y sus descripciones.
+ */
 export function LegendPopoverButton() {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -31,13 +34,15 @@ export function LegendPopoverButton() {
     <div ref={wrapRef} className="relative shrink-0">
       <button
         type="button"
-        className="btn !px-2.5 !py-1.5 text-xs sm:!px-3.5 sm:text-sm"
+        className="btn-icon md:w-auto md:gap-2 md:px-3.5 md:py-1.5 md:text-sm md:font-medium"
+        aria-label="Leyenda"
+        title="Leyenda"
         aria-expanded={open}
         aria-controls={popoverId}
         onClick={() => setOpen((v) => !v)}
       >
         <Icon name="info" className="h-4 w-4 text-muted" />
-        <span>Leyenda</span>
+        <span className="hidden md:inline">Leyenda</span>
       </button>
 
       {open && (
@@ -45,7 +50,7 @@ export function LegendPopoverButton() {
           id={popoverId}
           role="dialog"
           aria-label="Leyenda de estados y correlativas"
-          className="anim-pop fixed inset-x-4 z-50 mt-2 rounded-2xl border border-border bg-surface p-4 shadow-pop sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:w-80"
+          className="anim-pop absolute right-0 top-full z-50 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-border bg-surface p-4 shadow-pop"
         >
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">Estados (7)</h2>
@@ -110,13 +115,11 @@ function ArrowSample({ kind, label }: { kind: 'in' | 'out'; label: string }) {
 }
 
 /**
- * Fila compacta con los 5 chips de estado (descripción solo en tooltip).
- * La mini leyenda "Necesita / Desbloquea" se muestra solo en escritorio cuando hay una materia seleccionada
- * o cuando el toggle "Mostrar todas" está activo.
+ * Fila compacta de escritorio con los 5 chips de estado (ocultos en mobile) y la mini leyenda condicional.
  */
 export default function Legend({ showArrowLegend = false }: { showArrowLegend?: boolean }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <div className="hidden flex-wrap items-center justify-between gap-x-4 gap-y-2 md:flex">
       <section aria-label="Estados de materias">
         <ul className="flex flex-wrap items-center gap-1.5 text-xs">
           {STATE_ORDER.map((state) => (
@@ -134,7 +137,7 @@ export default function Legend({ showArrowLegend = false }: { showArrowLegend?: 
       </section>
 
       {showArrowLegend && (
-        <div aria-label="Colores de flechas de correlativas" className="hidden items-center gap-x-3.5 text-xs md:flex">
+        <div aria-label="Colores de flechas de correlativas" className="flex items-center gap-x-3.5 text-xs">
           <ArrowSample kind="in" label="Necesita" />
           <ArrowSample kind="out" label="Desbloquea" />
         </div>

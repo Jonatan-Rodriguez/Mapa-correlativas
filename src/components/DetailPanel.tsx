@@ -240,16 +240,6 @@ function StatusStepper({
           );
         })}
       </div>
-
-      <p className="mt-2 flex items-center justify-between px-1 text-[11px] text-muted" aria-hidden="true">
-        <span>Pendiente</span>
-        <span>→</span>
-        <span>Cursando</span>
-        <span>→</span>
-        <span>Regular</span>
-        <span>→</span>
-        <span>Aprobada</span>
-      </p>
     </div>
   );
 }

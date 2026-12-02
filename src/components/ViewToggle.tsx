@@ -12,7 +12,7 @@ export default function ViewToggle({ view, onChange }: { view: View; onChange: (
     <div
       role="group"
       aria-label="Vista"
-      className="inline-flex max-w-full rounded-xl border border-border bg-surface-2 p-1"
+      className="flex min-w-0 flex-1 rounded-xl border border-border bg-surface-2 p-1 md:inline-flex md:flex-none"
     >
       {TABS.map((tab) => {
         const active = view === tab.id;
@@ -22,7 +22,7 @@ export default function ViewToggle({ view, onChange }: { view: View; onChange: (
             type="button"
             aria-pressed={active}
             onClick={() => onChange(tab.id)}
-            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition duration-150 sm:gap-2 sm:px-3 sm:text-sm md:min-h-0 ${
+            className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition duration-150 md:min-h-0 md:flex-none md:gap-2 md:px-3 md:text-sm ${
               active ? 'bg-surface text-fg shadow-card' : 'text-muted hover:text-fg'
             }`}
           >

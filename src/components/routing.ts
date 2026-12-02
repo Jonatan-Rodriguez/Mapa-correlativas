@@ -356,11 +356,14 @@ export function routeConnections(
       if (!placed) tracks.push({ intervals: [[lo, hi]], segs: [seg] });
     }
 
-    const pad = Math.min(5, Math.max(2, (gRight - gLeft) * 0.2));
-    const usable = Math.max(0, gRight - gLeft - pad * 2);
-    const step = tracks.length <= 1 ? 0 : Math.min(5, usable / (tracks.length - 1));
+    const width = Math.max(0, gRight - gLeft);
+    const padLeft = Math.min(9, Math.max(4, width * 0.3));
+    const padRight = Math.min(10, Math.max(4, width * 0.34));
+    const usable = Math.max(0, width - padLeft - padRight);
+    const step = tracks.length <= 1 ? 0 : Math.min(4.5, usable / (tracks.length - 1));
     const totalSpan = step * (tracks.length - 1);
-    const startX = (gLeft + gRight) / 2 - totalSpan / 2;
+    const center = (gLeft + padLeft + (gRight - padRight)) / 2;
+    const startX = center - totalSpan / 2;
     tracks.forEach((track, tIdx) => {
       const x = startX + tIdx * step;
       for (const seg of track.segs) seg.x = x;
@@ -391,7 +394,7 @@ export function routeConnections(
       toKey: s.toKey,
       pairs: s.pairs,
       points: pts,
-      d: pointsToRoundedPath(pts, 7),
+      d: pointsToRoundedPath(pts, 5.5),
     };
   });
 

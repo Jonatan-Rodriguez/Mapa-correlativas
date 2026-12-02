@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  approvedCredits,
-  creditsPercent,
+  countApprovedSubjects,
   creditsSummary,
   dependencyEdges,
   findSubject,
   getSubjectView,
   relatedCodes,
-  totalCredits,
 } from '../engine';
 import type { Career, Edge, Progress, SlotChoices } from '../engine';
-import GoalCard from './GoalCard';
 import SlotCard from './SlotCard';
 import SubjectCard from './SubjectCard';
 import { Icon } from './icons';
@@ -65,11 +62,11 @@ function yearOfSelection(career: Career, sel: Selection): number | null {
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const COL_MIN_PX = 194;
-const COL_MAX_PX = 262;
-const INTRA_YEAR_GAP_PX = 16;
+const COL_MIN_PX = 190;
+const COL_MAX_PX = 258;
+const INTRA_YEAR_GAP_PX = 28;
 const BAND_H_PAD_PX = 30; // p-3.5 (28px) + borde (2px)
-const INTER_YEAR_GAP_PX = 24;
+const INTER_YEAR_GAP_PX = 28;
 
 export default function CareerMap({
   career,
@@ -97,16 +94,15 @@ export default function CareerMap({
     [cuatrimestres, years],
   );
 
-  // Estado del acordeón mobile (< 768 px): abre por defecto el primer año con materias pendientes
+  // Al abrir la app en mobile, expande automáticamente el primer año que tenga materias no aprobadas
   const [openYears, setOpenYears] = useState<Set<number>>(() => {
     const firstIncomplete = years.find((y) => {
-      const s = creditsSummary(career, progress, choices, (c) => yearOf(c) === y);
+      const s = countApprovedSubjects(career, progress, choices, (c) => yearOf(c) === y);
       return s.approved < s.total;
     });
     return new Set([firstIncomplete ?? years[0] ?? 1]);
   });
 
-  // Si en mobile se navega a una materia de otro año desde el panel, abre ese año automáticamente
   useEffect(() => {
     if (isDesktop || !selection) return;
     const targetYear = yearOfSelection(career, selection);
@@ -279,9 +275,6 @@ export default function CareerMap({
   }, [openYears, selection]);
 
   const selectedKey = selection ? selectionKey(selection) : null;
-  const planTotal = totalCredits(career);
-  const planApproved = approvedCredits(career, progress, choices);
-  const planPercent = creditsPercent(career, progress, choices);
 
   // ── Vista Mobile (< 768 px): años como acordeón, cuatrimestres apilados, sin flechas ──
   if (!isDesktop) {
@@ -289,9 +282,9 @@ export default function CareerMap({
       <div className="space-y-3 px-4 pb-6 pt-1" role="region" aria-label="Materias por año">
         {years.map((year, idx) => {
           const cols = yearCols[idx];
-          const isLastYear = idx === years.length - 1;
           const isOpen = openYears.has(year);
           const yearSummary = creditsSummary(career, progress, choices, (c) => yearOf(c) === year);
+          const yearSubjects = countApprovedSubjects(career, progress, choices, (c) => yearOf(c) === year);
           const yearPct =
             yearSummary.total === 0 ? 0 : Math.round((yearSummary.approved / yearSummary.total) * 100);
           const panelId = `year-panel-${year}`;
@@ -310,7 +303,7 @@ export default function CareerMap({
                   onClick={() => toggleYear(year)}
                   className="flex min-h-[54px] w-full flex-col justify-center gap-2 px-4 py-3 text-left transition hover:bg-surface/40"
                 >
-                  <span className="flex w-full items-center justify-between gap-3">
+                  <span className="flex w-full items-center justify-between gap-2">
                     <span className="flex items-center gap-2 text-base font-bold uppercase tracking-wider text-fg">
                       <Icon
                         name="chevron"
@@ -319,7 +312,9 @@ export default function CareerMap({
                       <span>Año {year}</span>
                     </span>
                     <span className="text-xs tabular-nums text-muted">
-                      <span className="font-semibold text-fg">{yearSummary.approved}</span> / {yearSummary.total} cr.
+                      <span className="font-semibold text-fg">{yearSubjects.approved}</span> / {yearSubjects.total}{' '}
+                      materias · <span className="font-semibold text-fg">{yearSummary.approved}</span> /{' '}
+                      {yearSummary.total} cr.
                     </span>
                   </span>
                   <span className="block h-1.5 w-full overflow-hidden rounded-full bg-border" aria-hidden="true">
@@ -383,15 +378,6 @@ export default function CareerMap({
                       </div>
                     );
                   })}
-
-                  {isLastYear && (
-                    <GoalCard
-                      careerName={career.name}
-                      approved={planApproved}
-                      total={planTotal}
-                      percent={planPercent}
-                    />
-                  )}
                 </div>
               )}
             </section>
@@ -401,7 +387,7 @@ export default function CareerMap({
     );
   }
 
-  // ── Vista Desktop (>= 768 px): columnas fluidas por año + flechas ortogonales SVG ──
+  // ── Vista Desktop (>= 768 px): bandas de año de igual altura (items-stretch) + flechas ortogonales SVG ──
   const dim = (key: string) => highlight !== null && !highlight.keys.has(key);
   const gridTemplateColumns = yearCols
     .map((cols) => {
@@ -433,7 +419,6 @@ export default function CareerMap({
       >
         {years.map((year, idx) => {
           const cols = yearCols[idx];
-          const isLastYear = idx === years.length - 1;
           const yearSummary = creditsSummary(career, progress, choices, (c) => yearOf(c) === year);
           const yearPct =
             yearSummary.total === 0 ? 0 : Math.round((yearSummary.approved / yearSummary.total) * 100);
@@ -468,14 +453,16 @@ export default function CareerMap({
               </div>
 
               <div
-                className="grid flex-1 gap-4"
-                style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(${COL_MIN_PX}px, 1fr))` }}
+                className="grid items-start"
+                style={{
+                  gridTemplateColumns: `repeat(${cols.length}, minmax(${COL_MIN_PX}px, 1fr))`,
+                  columnGap: `${INTRA_YEAR_GAP_PX}px`,
+                }}
               >
-                {cols.map((c, cIdx) => {
+                {cols.map((c) => {
                   const cuatCredits = creditsSummary(career, progress, choices, (q) => q === c).total;
-                  const isLastColOfCareer = isLastYear && cIdx === cols.length - 1;
                   return (
-                    <div key={c} data-col-box={c} className="flex snap-start scroll-ml-4 flex-col">
+                    <div key={c} data-col-box={c} className="snap-start scroll-ml-4">
                       <h3
                         data-col-header={c}
                         className="relative z-20 mb-3 text-xs font-semibold tracking-tight text-fg"
@@ -483,7 +470,7 @@ export default function CareerMap({
                         Cuatrimestre {c}{' '}
                         <span className="font-normal tabular-nums text-muted">· {cuatCredits} cr.</span>
                       </h3>
-                      <div className="flex flex-1 flex-col gap-3.5">
+                      <div className="space-y-3.5">
                         {career.subjects
                           .filter((s) => s.cuatrimestre === c)
                           .map((subject) => {
@@ -522,14 +509,6 @@ export default function CareerMap({
                               />
                             );
                           })}
-                        {isLastColOfCareer && (
-                          <GoalCard
-                            careerName={career.name}
-                            approved={planApproved}
-                            total={planTotal}
-                            percent={planPercent}
-                          />
-                        )}
                       </div>
                     </div>
                   );
