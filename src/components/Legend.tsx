@@ -88,8 +88,8 @@ export function LegendPopoverButton() {
             </li>
           </ul>
 
-          <div className="mt-3.5 hidden border-t border-border pt-3 text-xs md:block">
-            <p className="font-semibold uppercase tracking-[0.12em] text-muted">Flechas en escritorio</p>
+          <div className="mt-3.5 border-t border-border pt-3 text-xs">
+            <p className="font-semibold uppercase tracking-[0.12em] text-muted">Flechas de correlativas</p>
             <div className="mt-2 flex items-center justify-between gap-3">
               <ArrowSample kind="in" label="Necesita (correlativas)" />
               <ArrowSample kind="out" label="Desbloquea" />
@@ -97,6 +97,15 @@ export function LegendPopoverButton() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+export function ArrowLegend({ className = '' }: { className?: string }) {
+  return (
+    <div aria-label="Colores de flechas de correlativas" className={`flex items-center gap-x-3 text-xs ${className}`}>
+      <ArrowSample kind="in" label="Necesita" />
+      <ArrowSample kind="out" label="Desbloquea" />
     </div>
   );
 }
@@ -136,12 +145,7 @@ export default function Legend({ showArrowLegend = false }: { showArrowLegend?: 
         </ul>
       </section>
 
-      {showArrowLegend && (
-        <div aria-label="Colores de flechas de correlativas" className="flex items-center gap-x-3.5 text-xs">
-          <ArrowSample kind="in" label="Necesita" />
-          <ArrowSample kind="out" label="Desbloquea" />
-        </div>
-      )}
+      {showArrowLegend && <ArrowLegend />}
     </div>
   );
 }

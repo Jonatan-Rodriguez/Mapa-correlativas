@@ -1,24 +1,35 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CareerMap from './components/CareerMap';
 import ConfirmDialog from './components/ConfirmDialog';
 import DetailPanel from './components/DetailPanel';
+import type { SheetMode } from './components/DetailPanel';
 import Footer from './components/Footer';
+import FullscreenMap from './components/FullscreenMap';
 import Header from './components/Header';
-import Legend, { LegendPopoverButton } from './components/Legend';
+import Legend, { ArrowLegend, LegendPopoverButton } from './components/Legend';
 import ListView from './components/ListView';
 import Notices from './components/Notices';
 import type { Notice } from './components/Notices';
-import ViewToggle from './components/ViewToggle';
+import ViewToggle, { MobileMapModeToggle } from './components/ViewToggle';
 import type { View } from './components/ViewToggle';
 import { Icon } from './components/icons';
 import type { Selection } from './components/meta';
+import { useMediaQuery } from './components/useMediaQuery';
 import { DEFAULT_CAREER_ID, careers, getCareer } from './data/catalog';
 import { approvedCredits, countApprovedSubjects, countByState, creditsPercent, totalCredits } from './engine';
 import type { Status } from './engine';
 import { downloadText, exportFilename } from './store/files';
 import { useProgress } from './store/progress';
 import { parseJson } from './store/state';
-import { loadCareerId, loadHintSeen, saveCareerId, saveHintSeen } from './store/storage';
+import {
+  loadCareerId,
+  loadHintSeen,
+  loadMobileMapMode,
+  saveCareerId,
+  saveHintSeen,
+  saveMobileMapMode,
+} from './store/storage';
+import type { MobileMapMode } from './store/storage';
 import { useTheme } from './store/useTheme';
 
 let noticeId = 0;
@@ -28,6 +39,7 @@ type Pending = { kind: 'reset' } | { kind: 'import'; text: string; entries: numb
 export default function App() {
   const { state, storage, persistence, setStatus, chooseOption, reset, importJson, exportJson } = useProgress();
   const { theme, toggle: toggleTheme } = useTheme(storage);
+  const isDesktop = useMediaQuery('(min-width: 768px)');
 
   const [careerId, setCareerId] = useState(() => {
     const saved = loadCareerId(storage);
@@ -35,11 +47,20 @@ export default function App() {
     return getCareer(DEFAULT_CAREER_ID) ? DEFAULT_CAREER_ID : (careers[0]?.id ?? '');
   });
   const [view, setView] = useState<View>('mapa');
+  const [mobileMapMode, setMobileMapMode] = useState<MobileMapMode>(() => loadMobileMapMode(storage));
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fitRouteSignal, setFitRouteSignal] = useState(0);
   const [showAllEdges, setShowAllEdges] = useState(false);
   const [hintSeen, setHintSeen] = useState(() => loadHintSeen(storage));
   const [selection, setSelection] = useState<Selection | null>(null);
+  const [sheetMode, setSheetMode] = useState<SheetMode>('compact');
+  const [sheetHeight, setSheetHeight] = useState(0);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [pending, setPending] = useState<Pending | null>(null);
+
+  const savedScrollRef = useRef({ x: 0, y: 0 });
+  const pushedHistoryRef = useRef(false);
+  const wasFullscreenRef = useRef(false);
 
   const career = getCareer(careerId);
 
@@ -50,9 +71,29 @@ export default function App() {
     });
   }, [storage]);
 
+  const handleMobileMapModeChange = useCallback(
+    (next: MobileMapMode) => {
+      setMobileMapMode(next);
+      saveMobileMapMode(storage, next);
+    },
+    [storage],
+  );
+
   const handleSelect = useCallback(
     (next: Selection) => {
       markInteracted();
+      setSelection((prev) => {
+        if (!prev) setSheetMode('compact');
+        return next;
+      });
+    },
+    [markInteracted],
+  );
+
+  const handleMapCardSelect = useCallback(
+    (next: Selection) => {
+      markInteracted();
+      setSheetMode('compact');
       setSelection(next);
     },
     [markInteracted],
@@ -78,8 +119,68 @@ export default function App() {
     setNotices((prev) => [...prev.filter((n) => n.title !== notice.title), { ...notice, id: ++noticeId }]);
   }, []);
   const dismiss = useCallback((id: number) => setNotices((prev) => prev.filter((n) => n.id !== id)), []);
-  const closePanel = useCallback(() => setSelection(null), []);
+  const closePanel = useCallback(() => {
+    setSelection(null);
+    setSheetHeight(0);
+  }, []);
   const cancelPending = useCallback(() => setPending(null), []);
+
+  const openFullscreen = useCallback(() => {
+    setIsFullscreen((prev) => {
+      if (prev) return prev;
+      savedScrollRef.current = { x: window.scrollX, y: window.scrollY };
+      try {
+        window.history.pushState({ correlativasFullscreen: true }, '');
+        pushedHistoryRef.current = true;
+      } catch {
+        /* navegación sin history disponible */
+      }
+      return true;
+    });
+  }, []);
+
+  const closeFullscreen = useCallback(() => {
+    setIsFullscreen(false);
+    if (pushedHistoryRef.current) {
+      pushedHistoryRef.current = false;
+      try {
+        window.history.back();
+      } catch {
+        /* ignorar */
+      }
+    }
+  }, []);
+
+  // Botón "atrás" del celular cierra pantalla completa sin salir de la página
+  useEffect(() => {
+    const onPopState = () => {
+      if (pushedHistoryRef.current) {
+        pushedHistoryRef.current = false;
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // Restaura la posición de scroll anterior al salir de pantalla completa y la cierra si pasa a escritorio
+  useEffect(() => {
+    if (isDesktop && isFullscreen) {
+      closeFullscreen();
+      return;
+    }
+    if (wasFullscreenRef.current && !isFullscreen) {
+      const { x, y } = savedScrollRef.current;
+      requestAnimationFrame(() => window.scrollTo(x, y));
+    }
+    wasFullscreenRef.current = isFullscreen;
+  }, [closeFullscreen, isDesktop, isFullscreen]);
+
+  const handleRequestFitRoute = useCallback(() => {
+    setSheetMode('compact');
+    openFullscreen();
+    setFitRouteSignal((n) => n + 1);
+  }, [openFullscreen]);
 
   useEffect(() => {
     const title = persistence.warning;
@@ -167,7 +268,9 @@ export default function App() {
     setPending(null);
   };
 
-  const showArrowLegend = view === 'mapa' && (selection !== null || showAllEdges);
+  const showArrowLegendDesktop = view === 'mapa' && (selection !== null || showAllEdges);
+  const isMobileFullMap = view === 'mapa' && mobileMapMode === 'mapa';
+  const nonModalMobileSheet = isMobileFullMap;
 
   return (
     <div className="flex min-h-screen flex-col overflow-x-clip">
@@ -196,7 +299,7 @@ export default function App() {
       />
       <Notices notices={notices} onDismiss={dismiss} />
 
-      {/* Barra de herramientas fija (sticky): selector ancho completo en mobile + ícono ⓘ Leyenda al lado */}
+      {/* Barra de herramientas fija (sticky): en mobile suma el control "Por años | Mapa" y la mini leyenda al seleccionar */}
       <div className="sticky top-0 z-30 border-b border-border/80 bg-bg/95 px-4 py-2 backdrop-blur sm:px-6 md:py-2.5">
         <div className="flex items-center justify-between gap-2 md:gap-3">
           <ViewToggle view={view} onChange={setView} />
@@ -217,11 +320,31 @@ export default function App() {
             <LegendPopoverButton />
           </div>
         </div>
+
+        {view === 'mapa' && (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 md:hidden">
+            <MobileMapModeToggle mode={mobileMapMode} onChange={handleMobileMapModeChange} />
+            <div className="flex items-center gap-2">
+              {mobileMapMode === 'mapa' && selection !== null && <ArrowLegend />}
+              {mobileMapMode === 'mapa' && (
+                <button
+                  type="button"
+                  onClick={openFullscreen}
+                  aria-label="Abrir mapa en pantalla completa"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-fg shadow-card transition hover:bg-surface-2"
+                >
+                  <Icon name="expand" className="h-3.5 w-3.5" />
+                  <span>Expandir</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Chips de estado y mini leyenda condicional (solo en escritorio) */}
       <div className="hidden px-4 pb-1 pt-2.5 sm:px-6 md:block">
-        <Legend showArrowLegend={showArrowLegend} />
+        <Legend showArrowLegend={showArrowLegendDesktop} />
       </div>
 
       {/* Ayuda inicial chica: solo hasta la primera interacción */}
@@ -241,9 +364,18 @@ export default function App() {
         </div>
       )}
 
-      {/* Dos zonas en desktop: mapa desplazable en su zona | panel fijo de ~380 px sin superponerse */}
+      {/* Dos zonas en desktop; en modo Mapa mobile el padding inferior acompaña la altura actual de la hoja */}
       <div className="md:flex md:items-start">
-        <main id="contenido" tabIndex={-1} className="min-w-0 flex-1 py-3">
+        <main
+          id="contenido"
+          tabIndex={-1}
+          style={
+            nonModalMobileSheet && selection !== null && sheetHeight > 0
+              ? { paddingBottom: `${sheetHeight + 16}px` }
+              : undefined
+          }
+          className="min-w-0 flex-1 py-3"
+        >
           {view === 'mapa' ? (
             <CareerMap
               career={career}
@@ -251,7 +383,10 @@ export default function App() {
               choices={state.slotChoices}
               selection={selection}
               showAllEdges={showAllEdges}
-              onSelect={handleSelect}
+              mobileMapMode={mobileMapMode}
+              bottomSheetHeight={nonModalMobileSheet ? sheetHeight : 0}
+              onSelect={handleMapCardSelect}
+              onClearSelection={closePanel}
             />
           ) : (
             <ListView
@@ -269,6 +404,11 @@ export default function App() {
             progress={state.statuses}
             choices={state.slotChoices}
             selection={selection}
+            collapsibleMobile={nonModalMobileSheet}
+            sheetMode={sheetMode}
+            onSheetModeChange={setSheetMode}
+            onHeightChange={setSheetHeight}
+            onFitRoute={nonModalMobileSheet ? handleRequestFitRoute : undefined}
             onSelect={handleSelect}
             onClose={closePanel}
             onSetStatus={handleSetStatus}
@@ -276,6 +416,20 @@ export default function App() {
           />
         )}
       </div>
+
+      {isFullscreen && !isDesktop && (
+        <FullscreenMap
+          career={career}
+          progress={state.statuses}
+          choices={state.slotChoices}
+          selection={selection}
+          bottomSheetHeight={selection ? sheetHeight : 0}
+          fitRouteSignal={fitRouteSignal}
+          onSelect={handleMapCardSelect}
+          onClearSelection={closePanel}
+          onClose={closeFullscreen}
+        />
+      )}
 
       <Footer careerId={career.id} planName={career.planName} />
 

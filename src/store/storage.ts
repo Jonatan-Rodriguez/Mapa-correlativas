@@ -5,6 +5,9 @@ export const STORAGE_KEY = 'correlativas:v1';
 export const CORRUPT_KEY = 'correlativas:v1:corrupt';
 export const CAREER_KEY = 'correlativas:career';
 export const HINT_KEY = 'correlativas:hint-seen';
+export const MOBILE_VIEW_KEY = 'correlativas:mobile-view';
+
+export type MobileMapMode = 'anios' | 'mapa';
 
 /** Devuelve localStorage si está disponible y funciona; si no (modo privado, bloqueado), null. */
 export function getStorage(): Storage | null {
@@ -98,6 +101,26 @@ export function loadHintSeen(storage: Storage | null): boolean {
 export function saveHintSeen(storage: Storage | null): void {
   try {
     storage?.setItem(HINT_KEY, '1');
+  } catch {
+    /* no crítico */
+  }
+}
+
+export function parseMobileMapMode(value: unknown): MobileMapMode {
+  return value === 'mapa' ? 'mapa' : 'anios';
+}
+
+export function loadMobileMapMode(storage: Storage | null): MobileMapMode {
+  try {
+    return parseMobileMapMode(storage?.getItem(MOBILE_VIEW_KEY));
+  } catch {
+    return 'anios';
+  }
+}
+
+export function saveMobileMapMode(storage: Storage | null, mode: MobileMapMode): void {
+  try {
+    storage?.setItem(MOBILE_VIEW_KEY, mode);
   } catch {
     /* no crítico */
   }

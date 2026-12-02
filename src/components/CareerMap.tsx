@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   countApprovedSubjects,
   creditsSummary,
@@ -8,6 +8,7 @@ import {
   relatedCodes,
 } from '../engine';
 import type { Career, Edge, Progress, SlotChoices } from '../engine';
+import type { MobileMapMode } from '../store/storage';
 import SlotCard from './SlotCard';
 import SubjectCard from './SubjectCard';
 import { Icon } from './icons';
@@ -17,13 +18,24 @@ import { routeConnections } from './routing';
 import type { CardBox, ColBox, ConnectionSpec } from './routing';
 import { useMediaQuery } from './useMediaQuery';
 
+export interface MapLayoutInfo {
+  width: number;
+  height: number;
+  cards: Map<string, CardBox>;
+}
+
 interface Props {
   career: Career;
   progress: Progress;
   choices: SlotChoices;
   selection: Selection | null;
   showAllEdges?: boolean;
+  mobileMapMode?: MobileMapMode;
+  bottomSheetHeight?: number;
+  canvasMode?: boolean;
+  onLayoutMeasured?: (info: MapLayoutInfo) => void;
   onSelect: (selection: Selection) => void;
+  onClearSelection?: () => void;
 }
 
 type ArrowKind = 'in' | 'out' | 'all';
@@ -62,21 +74,40 @@ function yearOfSelection(career: Career, sel: Selection): number | null {
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const COL_MIN_PX = 190;
-const COL_MAX_PX = 258;
-const INTRA_YEAR_GAP_PX = 28;
-const BAND_H_PAD_PX = 30; // p-3.5 (28px) + borde (2px)
-const INTER_YEAR_GAP_PX = 28;
+const DESKTOP_LAYOUT = {
+  colMin: 190,
+  colMax: 258,
+  intraGap: 28,
+  bandPad: 30, // p-3.5 (28px) + borde (2px)
+  interGap: 28,
+};
 
-export default function CareerMap({
+const COMPACT_LAYOUT = {
+  colMin: 152, // ~150 px de ancho en vista Mapa mobile
+  colMax: 168,
+  intraGap: 22,
+  bandPad: 22, // p-2.5 (20px) + borde (2px)
+  interGap: 20,
+};
+
+const CareerMap = memo(function CareerMap({
   career,
   progress,
   choices,
   selection,
   showAllEdges = false,
+  mobileMapMode = 'anios',
+  bottomSheetHeight = 0,
+  canvasMode = false,
+  onLayoutMeasured,
   onSelect,
+  onClearSelection,
 }: Props) {
   const isDesktop = useMediaQuery('(min-width: 768px)');
+  const showAccordion = !canvasMode && !isDesktop && mobileMapMode === 'anios';
+  const compact = canvasMode || (!isDesktop && mobileMapMode === 'mapa');
+
+  const scrollerRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<Selection | null>(null);
   const [paths, setPaths] = useState<DrawPath[]>([]);
@@ -94,7 +125,7 @@ export default function CareerMap({
     [cuatrimestres, years],
   );
 
-  // Al abrir la app en mobile, expande automáticamente el primer año que tenga materias no aprobadas
+  // Al abrir la app en modo acordeón mobile, expande automáticamente el primer año con materias no aprobadas
   const [openYears, setOpenYears] = useState<Set<number>>(() => {
     const firstIncomplete = years.find((y) => {
       const s = countApprovedSubjects(career, progress, choices, (c) => yearOf(c) === y);
@@ -104,12 +135,12 @@ export default function CareerMap({
   });
 
   useEffect(() => {
-    if (isDesktop || !selection) return;
+    if (!showAccordion || !selection) return;
     const targetYear = yearOfSelection(career, selection);
     if (targetYear !== null) {
       setOpenYears((prev) => (prev.has(targetYear) ? prev : new Set([...prev, targetYear])));
     }
-  }, [career, isDesktop, selection]);
+  }, [career, selection, showAccordion]);
 
   const toggleYear = useCallback((year: number) => {
     setOpenYears((prev) => {
@@ -120,7 +151,10 @@ export default function CareerMap({
     });
   }, []);
 
-  const focus = isDesktop ? (hover ?? selection) : null;
+  // En mobile no hay hover: en modo Mapa mobile las flechas se activan solo por selección
+  const focus = showAccordion ? null : isDesktop ? (hover ?? selection) : selection;
+  const effectiveShowAll = isDesktop && showAllEdges;
+
   const edges = useMemo(() => dependencyEdges(career), [career]);
   const keyOf = useCallback((code: string) => selectionKey(selectionForCode(career, code)), [career]);
 
@@ -141,7 +175,7 @@ export default function CareerMap({
   }, [career, choices, focus, keyOf]);
 
   const activeSpecs = useMemo(() => {
-    if (!isDesktop) return [];
+    if (showAccordion) return [];
     const metaById = new Map<string, { spec: ConnectionSpec; kind: ArrowKind; direct: boolean }>();
 
     const addEdge = (edge: Edge, kind: ArrowKind, direct: boolean) => {
@@ -170,40 +204,42 @@ export default function CareerMap({
           addEdge(edge, 'out', highlight.focusSet.has(edge.from));
         }
       }
-    } else if (showAllEdges) {
+    } else if (effectiveShowAll) {
       for (const edge of edges) addEdge(edge, 'all', false);
     }
 
     return [...metaById.values()];
-  }, [edges, highlight, isDesktop, keyOf, showAllEdges]);
+  }, [edges, effectiveShowAll, highlight, keyOf, showAccordion]);
 
   const measure = useCallback(() => {
     const wrap = wrapRef.current;
-    if (!wrap || !isDesktop) return;
+    if (!wrap || showAccordion) return;
     const wr = wrap.getBoundingClientRect();
-
-    if (activeSpecs.length === 0) {
-      setPaths((prev) => (prev.length === 0 ? prev : []));
-      setSize((prev) => {
-        const w = Math.round(wr.width);
-        const h = Math.round(wr.height);
-        return prev.w === w && prev.h === h ? prev : { w, h };
-      });
-      return;
-    }
+    const unscaledW = wrap.offsetWidth || Math.round(wr.width);
+    const unscaledH = wrap.offsetHeight || Math.round(wr.height);
+    const scaleX = unscaledW > 0 && wr.width > 0 ? wr.width / unscaledW : 1;
+    const scaleY = unscaledH > 0 && wr.height > 0 ? wr.height / unscaledH : 1;
 
     const cards = new Map<string, CardBox>();
     wrap.querySelectorAll<HTMLElement>('[data-card]').forEach((el) => {
       const r = el.getBoundingClientRect();
       const col = Number(el.dataset.col ?? '1');
       cards.set(el.dataset.card as string, {
-        l: r.left - wr.left,
-        t: r.top - wr.top,
-        r: r.right - wr.left,
-        b: r.bottom - wr.top,
+        l: (r.left - wr.left) / scaleX,
+        t: (r.top - wr.top) / scaleY,
+        r: (r.right - wr.left) / scaleX,
+        b: (r.bottom - wr.top) / scaleY,
         col,
       });
     });
+
+    onLayoutMeasured?.({ width: unscaledW, height: unscaledH, cards });
+
+    if (activeSpecs.length === 0) {
+      setPaths((prev) => (prev.length === 0 ? prev : []));
+      setSize((prev) => (prev.w === unscaledW && prev.h === unscaledH ? prev : { w: unscaledW, h: unscaledH }));
+      return;
+    }
 
     const columns = new Map<number, ColBox>();
     wrap.querySelectorAll<HTMLElement>('[data-col-box]').forEach((colEl) => {
@@ -218,9 +254,9 @@ export default function CareerMap({
       });
       columns.set(col, {
         col,
-        l: cr.left - wr.left,
-        r: cr.right - wr.left,
-        headerBottom: hr.bottom - wr.top,
+        l: (cr.left - wr.left) / scaleX,
+        r: (cr.right - wr.left) / scaleX,
+        headerBottom: (hr.bottom - wr.top) / scaleY,
         cards: colCards,
       });
     });
@@ -239,14 +275,13 @@ export default function CareerMap({
 
     setPaths((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     setSize((prev) => {
-      const w = Math.round(wr.width);
-      const h = Math.max(Math.round(wr.height), Math.ceil(maxBottom + 10));
-      return prev.w === w && prev.h === h ? prev : { w, h };
+      const h = Math.max(unscaledH, Math.ceil(maxBottom + 10));
+      return prev.w === unscaledW && prev.h === h ? prev : { w: unscaledW, h: h };
     });
-  }, [activeSpecs, isDesktop]);
+  }, [activeSpecs, onLayoutMeasured, showAccordion]);
 
   useLayoutEffect(() => {
-    if (!isDesktop) return;
+    if (showAccordion) return;
     const wrap = wrapRef.current;
     if (!wrap) return;
     let frame = 0;
@@ -265,19 +300,49 @@ export default function CareerMap({
       observer.disconnect();
       window.removeEventListener('resize', schedule);
     };
-  }, [choices, isDesktop, measure, progress]);
+  }, [choices, compact, measure, progress, showAccordion]);
 
+  // Posiciona la tarjeta seleccionada a la vista sobre la hoja inferior actual sin cambiar el zoom
   useEffect(() => {
-    if (!selection) return;
+    if (!selection || canvasMode) return;
+    const behavior: ScrollBehavior = prefersReducedMotion() ? 'auto' : 'smooth';
+
+    if (compact) {
+      const id = requestAnimationFrame(() => {
+        const el = wrapRef.current?.querySelector<HTMLElement>(`[data-card="${selectionKey(selection)}"]`);
+        const scroller = scrollerRef.current;
+        if (!el || !scroller) return;
+
+        const rect = el.getBoundingClientRect();
+        const scrollerRect = scroller.getBoundingClientRect();
+        if (rect.left < scrollerRect.left + 8 || rect.right > scrollerRect.right - 8) {
+          const targetLeft =
+            scroller.scrollLeft + (rect.left + rect.width / 2) - (scrollerRect.left + scrollerRect.width / 2);
+          scroller.scrollTo({ left: Math.max(0, targetLeft), behavior });
+        }
+
+        const sheetH = bottomSheetHeight > 0 ? bottomSheetHeight : 94;
+        const safeTop = 96;
+        const safeBottom = window.innerHeight - sheetH - 14;
+        if (rect.bottom > safeBottom) {
+          const delta = Math.min(rect.bottom - safeBottom + 14, Math.max(0, rect.top - safeTop));
+          if (delta > 0) window.scrollTo({ top: Math.max(0, window.scrollY + delta), behavior });
+        } else if (rect.top < safeTop) {
+          window.scrollTo({ top: Math.max(0, window.scrollY + (rect.top - safeTop - 12)), behavior });
+        }
+      });
+      return () => cancelAnimationFrame(id);
+    }
+
     const root = wrapRef.current ?? document;
     const el = root.querySelector<HTMLElement>(`[data-card="${selectionKey(selection)}"]`);
-    el?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
-  }, [openYears, selection]);
+    el?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior });
+  }, [bottomSheetHeight, canvasMode, compact, openYears, selection]);
 
   const selectedKey = selection ? selectionKey(selection) : null;
 
-  // ── Vista Mobile (< 768 px): años como acordeón, cuatrimestres apilados, sin flechas ──
-  if (!isDesktop) {
+  // ── Vista Mobile "Por años": años como acordeón, cuatrimestres apilados, sin flechas ──
+  if (showAccordion) {
     return (
       <div className="space-y-3 px-4 pb-6 pt-1" role="region" aria-label="Materias por año">
         {years.map((year, idx) => {
@@ -387,33 +452,48 @@ export default function CareerMap({
     );
   }
 
-  // ── Vista Desktop (>= 768 px): bandas de año de igual altura (items-stretch) + flechas ortogonales SVG ──
+  // ── Grilla por años y cuatrimestres + flechas ortogonales SVG (escritorio y variante compacta en mobile) ──
+  const layout = compact ? COMPACT_LAYOUT : DESKTOP_LAYOUT;
   const dim = (key: string) => highlight !== null && !highlight.keys.has(key);
   const gridTemplateColumns = yearCols
     .map((cols) => {
       const n = cols.length;
-      const minW = n * COL_MIN_PX + (n - 1) * INTRA_YEAR_GAP_PX + BAND_H_PAD_PX;
+      const minW = n * layout.colMin + (n - 1) * layout.intraGap + layout.bandPad;
       return `minmax(${minW}px, ${n}fr)`;
     })
     .join(' ');
   const maxWrapWidth =
-    cuatrimestres.length * COL_MAX_PX +
-    yearCols.reduce((s, cols) => s + (cols.length - 1) * INTRA_YEAR_GAP_PX + BAND_H_PAD_PX, 0) +
-    Math.max(0, years.length - 1) * INTER_YEAR_GAP_PX;
+    cuatrimestres.length * layout.colMax +
+    yearCols.reduce((s, cols) => s + (cols.length - 1) * layout.intraGap + layout.bandPad, 0) +
+    Math.max(0, years.length - 1) * layout.interGap;
 
   return (
     <div
-      className="scroll-thin snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain px-4 pb-5 pt-1 sm:px-6 xl:snap-none"
-      tabIndex={0}
+      ref={scrollerRef}
+      onClick={(e) => {
+        if (!selection || !onClearSelection) return;
+        const target = e.target as HTMLElement;
+        if (!target.closest('button, a, summary, details')) {
+          onClearSelection();
+        }
+      }}
+      className={
+        canvasMode
+          ? 'inline-block p-3'
+          : compact
+            ? 'scroll-thin overflow-x-auto overflow-y-hidden px-3 pb-4 pt-1'
+            : 'scroll-thin snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain px-4 pb-5 pt-1 sm:px-6 xl:snap-none'
+      }
+      tabIndex={canvasMode ? undefined : 0}
       role="region"
       aria-label="Mapa de materias por año y cuatrimestre"
     >
       <div
         ref={wrapRef}
-        className="relative isolate grid items-stretch pb-6"
+        className="relative isolate grid items-stretch pb-5"
         style={{
           gridTemplateColumns,
-          columnGap: `${INTER_YEAR_GAP_PX}px`,
+          columnGap: `${layout.interGap}px`,
           maxWidth: `${maxWrapWidth}px`,
         }}
       >
@@ -427,14 +507,18 @@ export default function CareerMap({
             <section
               key={year}
               aria-label={`Año ${year}`}
-              className="flex flex-col rounded-2xl border border-year-border bg-year-bg p-3.5"
+              className={`flex flex-col rounded-2xl border border-year-border bg-year-bg ${compact ? 'p-2.5' : 'p-3.5'}`}
             >
-              <div className="relative z-20 mb-3.5 border-b border-year-border pb-2.5">
+              <div className={`relative z-20 border-b border-year-border ${compact ? 'mb-2.5 pb-2' : 'mb-3.5 pb-2.5'}`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-                  <h2 className="text-base font-bold uppercase tracking-wider text-fg">Año {year}</h2>
+                  <h2
+                    className={`font-bold uppercase tracking-wider text-fg ${compact ? 'text-sm' : 'text-base'}`}
+                  >
+                    Año {year}
+                  </h2>
                   <span className="text-xs tabular-nums text-muted">
                     <span className="font-semibold text-fg">{yearSummary.approved}</span> / {yearSummary.total} cr.
-                    {cols.length > 1 ? ' aprobados' : ''}
+                    {!compact && cols.length > 1 ? ' aprobados' : ''}
                   </span>
                 </div>
                 <div
@@ -443,7 +527,7 @@ export default function CareerMap({
                   aria-valuemin={0}
                   aria-valuemax={yearSummary.total}
                   aria-valuenow={yearSummary.approved}
-                  className="mt-2 h-1.5 overflow-hidden rounded-full bg-border"
+                  className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-border"
                 >
                   <div
                     className="h-full rounded-full bg-st-aprobada-border transition-[width] duration-500 ease-out"
@@ -455,22 +539,24 @@ export default function CareerMap({
               <div
                 className="grid items-start"
                 style={{
-                  gridTemplateColumns: `repeat(${cols.length}, minmax(${COL_MIN_PX}px, 1fr))`,
-                  columnGap: `${INTRA_YEAR_GAP_PX}px`,
+                  gridTemplateColumns: `repeat(${cols.length}, minmax(${layout.colMin}px, 1fr))`,
+                  columnGap: `${layout.intraGap}px`,
                 }}
               >
                 {cols.map((c) => {
                   const cuatCredits = creditsSummary(career, progress, choices, (q) => q === c).total;
                   return (
-                    <div key={c} data-col-box={c} className="snap-start scroll-ml-4">
+                    <div key={c} data-col-box={c} className={compact ? '' : 'snap-start scroll-ml-4'}>
                       <h3
                         data-col-header={c}
-                        className="relative z-20 mb-3 text-xs font-semibold tracking-tight text-fg"
+                        className={`relative z-20 text-xs font-semibold tracking-tight text-fg ${
+                          compact ? 'mb-2' : 'mb-3'
+                        }`}
                       >
-                        Cuatrimestre {c}{' '}
+                        {compact ? `Cuat. ${c}` : `Cuatrimestre ${c}`}{' '}
                         <span className="font-normal tabular-nums text-muted">· {cuatCredits} cr.</span>
                       </h3>
-                      <div className="space-y-3.5">
+                      <div className={compact ? 'space-y-2.5' : 'space-y-3.5'}>
                         {career.subjects
                           .filter((s) => s.cuatrimestre === c)
                           .map((subject) => {
@@ -483,8 +569,11 @@ export default function CareerMap({
                                 view={getSubjectView(subject, progress)}
                                 selected={selectedKey === key}
                                 dimmed={dim(key)}
+                                compact={compact}
                                 onSelect={() => onSelect({ kind: 'subject', code: subject.code })}
-                                onHover={(on) => setHover(on ? { kind: 'subject', code: subject.code } : null)}
+                                onHover={
+                                  isDesktop ? (on) => setHover(on ? { kind: 'subject', code: subject.code } : null) : undefined
+                                }
                               />
                             );
                           })}
@@ -504,8 +593,11 @@ export default function CareerMap({
                                 view={option ? getSubjectView(option, progress) : null}
                                 selected={selectedKey === key}
                                 dimmed={dim(key)}
+                                compact={compact}
                                 onSelect={() => onSelect({ kind: 'slot', id: slot.id })}
-                                onHover={(on) => setHover(on ? { kind: 'slot', id: slot.id } : null)}
+                                onHover={
+                                  isDesktop ? (on) => setHover(on ? { kind: 'slot', id: slot.id } : null) : undefined
+                                }
                               />
                             );
                           })}
@@ -555,6 +647,7 @@ export default function CareerMap({
                 fill="none"
                 strokeLinecap="round"
                 strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
                 markerEnd={marker}
                 style={{
                   stroke,
@@ -569,4 +662,6 @@ export default function CareerMap({
       </div>
     </div>
   );
-}
+});
+
+export default CareerMap;

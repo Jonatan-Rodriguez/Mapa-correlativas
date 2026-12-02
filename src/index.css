@@ -23,6 +23,9 @@
     --dim-bg: 244 246 250;
     --dim-border: 225 230 239;
     --dim-fg: 100 116 139;
+    --dim-strong-bg: 239 243 249;
+    --dim-strong-border: 224 231 242;
+    --dim-strong-fg: 172 185 204;
 
     --accent: 37 99 235;
     --accent-fg: 255 255 255;
@@ -85,6 +88,9 @@
     --dim-bg: 14 21 37;
     --dim-border: 29 40 60;
     --dim-fg: 118 134 158;
+    --dim-strong-bg: 13 20 35;
+    --dim-strong-border: 23 33 52;
+    --dim-strong-fg: 68 83 108;
 
     --accent: 96 165 250;
     --accent-fg: 8 12 23;
@@ -226,4 +232,18 @@
 .scroll-thin::-webkit-scrollbar-thumb:hover {
   background: rgb(var(--muted));
   background-clip: content-box;
+}
+
+/* ───────────── Zoom semántico (escala < 0.65) ─────────────
+   Se activa con la clase .semantic-zoom en el contenedor escalado, sin re-renderizar tarjetas ni alterar el layout. */
+.semantic-zoom [data-card] .card-normal-face {
+  visibility: hidden;
+}
+.semantic-zoom [data-card] .card-semantic-face {
+  display: flex;
+}
+.semantic-zoom [data-card][data-dimmed="true"] {
+  background-color: rgb(var(--dim-strong-bg));
+  border-color: rgb(var(--dim-strong-border));
+  color: rgb(var(--dim-strong-fg));
 }

@@ -16,6 +16,9 @@ export type IconName =
   | 'eye'
   | 'download'
   | 'upload'
+  | 'expand'
+  | 'plus'
+  | 'minus'
   | 'map'
   | 'list'
   | 'x'
@@ -92,6 +95,14 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M4 18.5h16" />
     </>
   ),
+  expand: (
+    <>
+      <path d="M15 4h5v5M20 4l-5.5 5.5" />
+      <path d="M9 20H4v-5M4 20l5.5-5.5" />
+    </>
+  ),
+  plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
   map: (
     <>
       <path d="m9 4-6 2v14l6-2 6 2 6-2V4l-6 2z" />
