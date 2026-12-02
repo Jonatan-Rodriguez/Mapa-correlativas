@@ -19,6 +19,7 @@ export type IconName =
   | 'expand'
   | 'plus'
   | 'minus'
+  | 'nodes'
   | 'map'
   | 'list'
   | 'x'
@@ -103,6 +104,16 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   plus: <path d="M12 5v14M5 12h14" />,
   minus: <path d="M5 12h14" />,
+  nodes: (
+    <>
+      <circle cx="5" cy="6" r="2" />
+      <circle cx="5" cy="18" r="2" />
+      <circle cx="12" cy="12" r="2" />
+      <circle cx="19" cy="6" r="2" />
+      <circle cx="19" cy="18" r="2" />
+      <path d="M6.8 7l3.6 3.9M6.8 17l3.6-3.9M13.8 10.9 17.3 7.1M13.8 13.1l3.5 3.8" />
+    </>
+  ),
   map: (
     <>
       <path d="m9 4-6 2v14l6-2 6 2 6-2V4l-6 2z" />

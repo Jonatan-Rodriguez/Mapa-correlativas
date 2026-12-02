@@ -34,7 +34,7 @@ export function LegendPopoverButton() {
     <div ref={wrapRef} className="relative shrink-0">
       <button
         type="button"
-        className="btn-icon md:w-auto md:gap-2 md:px-3.5 md:py-1.5 md:text-sm md:font-medium"
+        className="btn-icon md:w-auto md:gap-2 md:px-3 md:py-1.5 md:text-xs md:font-medium lg:text-sm"
         aria-label="Leyenda"
         title="Leyenda"
         aria-expanded={open}
@@ -128,7 +128,7 @@ function ArrowSample({ kind, label }: { kind: 'in' | 'out'; label: string }) {
  */
 export default function Legend({ showArrowLegend = false }: { showArrowLegend?: boolean }) {
   return (
-    <div className="hidden flex-wrap items-center justify-between gap-x-4 gap-y-2 md:flex">
+    <div className="hidden flex-wrap items-center gap-x-4 gap-y-2 md:flex">
       <section aria-label="Estados de materias">
         <ul className="flex flex-wrap items-center gap-1.5 text-xs">
           {STATE_ORDER.map((state) => (
@@ -145,7 +145,7 @@ export default function Legend({ showArrowLegend = false }: { showArrowLegend?: 
         </ul>
       </section>
 
-      {showArrowLegend && <ArrowLegend />}
+      {showArrowLegend && <ArrowLegend className="border-l border-border-strong pl-3" />}
     </div>
   );
 }

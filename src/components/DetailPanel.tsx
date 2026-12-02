@@ -119,7 +119,7 @@ export default function DetailPanel(props: Props) {
   const title = slot ? slot.name : (subject as Subject).name;
   const detailSubject = chosen ?? subject;
 
-  // ── Hoja inferior colapsable en vista Mapa mobile (en línea y pantalla completa) ──
+  // ── Hoja inferior colapsable en vista "Mapa de rutas" mobile (en línea y pantalla completa) ──
   if (isCollapsible) {
     const isExpanded = sheetMode === 'expanded';
     const detailView = detailSubject ? getSubjectView(detailSubject, progress) : null;
@@ -319,7 +319,7 @@ export default function DetailPanel(props: Props) {
         role={isModalMobile ? 'dialog' : 'complementary'}
         aria-modal={isModalMobile ? true : undefined}
         aria-label={`Detalle de ${title}`}
-        className="anim-panel scroll-thin fixed inset-x-0 bottom-0 z-50 max-h-[88vh] overflow-y-auto overscroll-contain rounded-t-3xl border border-border bg-surface p-5 pb-[calc(2rem+env(safe-area-inset-bottom))] shadow-pop md:sticky md:inset-x-auto md:bottom-auto md:top-4 md:z-auto md:mr-4 md:max-h-[calc(100vh-2rem)] md:w-[23.75rem] md:shrink-0 md:self-start md:rounded-2xl md:p-5 lg:mr-6"
+        className="anim-panel scroll-thin fixed inset-x-0 bottom-0 z-50 max-h-[88vh] overflow-y-auto overscroll-contain rounded-t-3xl border border-border bg-surface p-5 pb-[calc(2rem+env(safe-area-inset-bottom))] shadow-pop md:sticky md:inset-x-auto md:bottom-auto md:top-16 md:z-auto md:mr-4 md:max-h-[calc(100vh-5rem)] md:w-[23.75rem] md:shrink-0 md:self-start md:rounded-2xl md:p-5 lg:mr-6"
       >
         <div className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-border-strong md:hidden" aria-hidden="true" />
         <div className="flex items-start justify-between gap-4">

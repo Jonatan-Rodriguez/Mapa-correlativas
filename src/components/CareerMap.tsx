@@ -151,7 +151,7 @@ const CareerMap = memo(function CareerMap({
     });
   }, []);
 
-  // En mobile no hay hover: en modo Mapa mobile las flechas se activan solo por selección
+  // En mobile no hay hover: en "Mapa de rutas" las flechas se activan solo por selección
   const focus = showAccordion ? null : isDesktop ? (hover ?? selection) : selection;
   const effectiveShowAll = isDesktop && showAllEdges;
 
@@ -322,7 +322,7 @@ const CareerMap = memo(function CareerMap({
         }
 
         const sheetH = bottomSheetHeight > 0 ? bottomSheetHeight : 94;
-        const safeTop = 96;
+        const safeTop = 56;
         const safeBottom = window.innerHeight - sheetH - 14;
         if (rect.bottom > safeBottom) {
           const delta = Math.min(rect.bottom - safeBottom + 14, Math.max(0, rect.top - safeTop));
@@ -486,7 +486,7 @@ const CareerMap = memo(function CareerMap({
       }
       tabIndex={canvasMode ? undefined : 0}
       role="region"
-      aria-label="Mapa de materias por año y cuatrimestre"
+      aria-label="Mapa de rutas por año y cuatrimestre"
     >
       <div
         ref={wrapRef}

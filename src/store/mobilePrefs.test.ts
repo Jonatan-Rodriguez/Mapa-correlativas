@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { MOBILE_VIEW_KEY, loadMobileMapMode, parseMobileMapMode, saveMobileMapMode } from './storage';
+import {
+  MAP_VIEW_SEEN_KEY,
+  MOBILE_VIEW_KEY,
+  loadMapViewSeen,
+  loadMobileMapMode,
+  parseMobileMapMode,
+  saveMapViewSeen,
+  saveMobileMapMode,
+} from './storage';
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const map = new Map<string, string>(Object.entries(initial));
@@ -48,5 +56,28 @@ describe('preferencia de vista mobile (correlativas:mobile-view)', () => {
     expect(loadMobileMapMode(brokenStorage)).toBe('anios');
     expect(() => saveMobileMapMode(null, 'mapa')).not.toThrow();
     expect(() => saveMobileMapMode(brokenStorage, 'mapa')).not.toThrow();
+  });
+});
+
+describe('indicador "Nuevo" de la vista Mapa de rutas (correlativas:map-view-seen)', () => {
+  it('inicia en false y recuerda cuando el usuario la usa por primera vez', () => {
+    const mem = memoryStorage();
+    const s = mem as unknown as Storage;
+
+    expect(loadMapViewSeen(s)).toBe(false);
+    saveMapViewSeen(s);
+    expect(mem.raw.get(MAP_VIEW_SEEN_KEY)).toBe('1');
+    expect(loadMapViewSeen(s)).toBe(true);
+  });
+
+  it('ignora valores inválidos en localStorage', () => {
+    expect(loadMapViewSeen(memoryStorage({ [MAP_VIEW_SEEN_KEY]: 'otro' }) as unknown as Storage)).toBe(false);
+  });
+
+  it('no lanza error cuando localStorage es null o está bloqueado', () => {
+    expect(loadMapViewSeen(null)).toBe(false);
+    expect(loadMapViewSeen(brokenStorage)).toBe(false);
+    expect(() => saveMapViewSeen(null)).not.toThrow();
+    expect(() => saveMapViewSeen(brokenStorage)).not.toThrow();
   });
 });

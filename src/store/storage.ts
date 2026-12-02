@@ -6,6 +6,7 @@ export const CORRUPT_KEY = 'correlativas:v1:corrupt';
 export const CAREER_KEY = 'correlativas:career';
 export const HINT_KEY = 'correlativas:hint-seen';
 export const MOBILE_VIEW_KEY = 'correlativas:mobile-view';
+export const MAP_VIEW_SEEN_KEY = 'correlativas:map-view-seen';
 
 export type MobileMapMode = 'anios' | 'mapa';
 
@@ -121,6 +122,23 @@ export function loadMobileMapMode(storage: Storage | null): MobileMapMode {
 export function saveMobileMapMode(storage: Storage | null, mode: MobileMapMode): void {
   try {
     storage?.setItem(MOBILE_VIEW_KEY, mode);
+  } catch {
+    /* no crítico */
+  }
+}
+
+/** ¿El usuario ya abrió alguna vez el modo "Mapa de rutas" en mobile? (oculta el punto "Nuevo"). */
+export function loadMapViewSeen(storage: Storage | null): boolean {
+  try {
+    return storage?.getItem(MAP_VIEW_SEEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveMapViewSeen(storage: Storage | null): void {
+  try {
+    storage?.setItem(MAP_VIEW_SEEN_KEY, '1');
   } catch {
     /* no crítico */
   }

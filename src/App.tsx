@@ -10,7 +10,7 @@ import Legend, { ArrowLegend, LegendPopoverButton } from './components/Legend';
 import ListView from './components/ListView';
 import Notices from './components/Notices';
 import type { Notice } from './components/Notices';
-import ViewToggle, { MobileMapModeToggle } from './components/ViewToggle';
+import ViewToggle, { MobileMapModeToggle, panelIdFor, tabIdFor } from './components/ViewToggle';
 import type { View } from './components/ViewToggle';
 import { Icon } from './components/icons';
 import type { Selection } from './components/meta';
@@ -24,9 +24,11 @@ import { parseJson } from './store/state';
 import {
   loadCareerId,
   loadHintSeen,
+  loadMapViewSeen,
   loadMobileMapMode,
   saveCareerId,
   saveHintSeen,
+  saveMapViewSeen,
   saveMobileMapMode,
 } from './store/storage';
 import type { MobileMapMode } from './store/storage';
@@ -48,6 +50,9 @@ export default function App() {
   });
   const [view, setView] = useState<View>('mapa');
   const [mobileMapMode, setMobileMapMode] = useState<MobileMapMode>(() => loadMobileMapMode(storage));
+  const [mapViewSeen, setMapViewSeen] = useState(
+    () => loadMapViewSeen(storage) || loadMobileMapMode(storage) === 'mapa',
+  );
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [fitRouteSignal, setFitRouteSignal] = useState(0);
   const [showAllEdges, setShowAllEdges] = useState(false);
@@ -75,6 +80,10 @@ export default function App() {
     (next: MobileMapMode) => {
       setMobileMapMode(next);
       saveMobileMapMode(storage, next);
+      if (next === 'mapa') {
+        setMapViewSeen(true);
+        saveMapViewSeen(storage);
+      }
     },
     [storage],
   );
@@ -181,6 +190,14 @@ export default function App() {
     openFullscreen();
     setFitRouteSignal((n) => n + 1);
   }, [openFullscreen]);
+
+  const handleViewChange = useCallback(
+    (next: View) => {
+      if (next !== 'mapa' && isFullscreen) closeFullscreen();
+      setView(next);
+    },
+    [closeFullscreen, isFullscreen],
+  );
 
   useEffect(() => {
     const title = persistence.warning;
@@ -299,122 +316,133 @@ export default function App() {
       />
       <Notices notices={notices} onDismiss={dismiss} />
 
-      {/* Barra de herramientas fija (sticky): en mobile suma el control "Por años | Mapa" y la mini leyenda al seleccionar */}
-      <div className="sticky top-0 z-30 border-b border-border/80 bg-bg/95 px-4 py-2 backdrop-blur sm:px-6 md:py-2.5">
-        <div className="flex items-center justify-between gap-2 md:gap-3">
-          <ViewToggle view={view} onChange={setView} />
-          <div className="flex shrink-0 items-center gap-2">
-            {view === 'mapa' && (
+      {/* Única fila fija (sticky, ~48 px): pestañas principales a la izquierda y botón Leyenda a la derecha */}
+      <div className="sticky top-0 z-30 border-b border-border bg-surface-2 dark:bg-surface">
+        <div className="flex min-h-[48px] items-center justify-between gap-2 px-3 sm:px-6">
+          <ViewToggle view={view} onChange={handleViewChange} />
+          <LegendPopoverButton />
+        </div>
+      </div>
+
+      {/* Panel activo de la pestaña seleccionada */}
+      <div
+        id={panelIdFor(view)}
+        role="tabpanel"
+        aria-labelledby={tabIdFor(view)}
+        className="flex min-w-0 flex-1 flex-col bg-bg"
+      >
+        {view === 'mapa' && (
+          <>
+            {/* Mobile (< 768 px): interruptor neutro "Por años | Mapa de rutas" a la izquierda y ⤢ a la derecha */}
+            <div className="px-4 pt-3 md:hidden">
+              <div className="flex items-center justify-between gap-2">
+                <MobileMapModeToggle
+                  mode={mobileMapMode}
+                  showNewBadge={!mapViewSeen}
+                  onChange={handleMobileMapModeChange}
+                />
+                {mobileMapMode === 'mapa' && (
+                  <button
+                    type="button"
+                    onClick={openFullscreen}
+                    aria-label="Expandir mapa"
+                    title="Expandir mapa"
+                    className="btn-icon shrink-0"
+                  >
+                    <Icon name="expand" className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+              {mobileMapMode === 'mapa' && selection !== null && <ArrowLegend className="mt-2" />}
+            </div>
+
+            {/* Escritorio (>= 768 px): chips de estado a la izquierda y "Mostrar todas las correlativas" a la derecha */}
+            <div className="hidden items-center justify-between gap-4 px-4 pb-1 pt-3 sm:px-6 md:flex">
+              <Legend showArrowLegend={showArrowLegendDesktop} />
               <button
                 type="button"
                 aria-pressed={showAllEdges}
                 onClick={() => setShowAllEdges((v) => !v)}
-                className={`btn !hidden !py-1.5 text-sm md:!inline-flex ${
+                className={`btn shrink-0 !py-1.5 text-xs lg:text-sm ${
                   showAllEdges ? '!border-accent !bg-accent-soft !text-accent-soft-fg' : ''
                 }`}
               >
                 <Icon name="eye" className="h-4 w-4" />
                 <span>Mostrar todas las correlativas</span>
               </button>
-            )}
-            <LegendPopoverButton />
-          </div>
-        </div>
+            </div>
+          </>
+        )}
 
-        {view === 'mapa' && (
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 md:hidden">
-            <MobileMapModeToggle mode={mobileMapMode} onChange={handleMobileMapModeChange} />
-            <div className="flex items-center gap-2">
-              {mobileMapMode === 'mapa' && selection !== null && <ArrowLegend />}
-              {mobileMapMode === 'mapa' && (
-                <button
-                  type="button"
-                  onClick={openFullscreen}
-                  aria-label="Abrir mapa en pantalla completa"
-                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-fg shadow-card transition hover:bg-surface-2"
-                >
-                  <Icon name="expand" className="h-3.5 w-3.5" />
-                  <span>Expandir</span>
-                </button>
-              )}
+        {/* Ayuda inicial chica: solo hasta la primera interacción */}
+        {!hintSeen && (
+          <div className="px-4 pt-2.5 sm:px-6">
+            <div className="inline-flex max-w-full items-center gap-2 rounded-lg border border-border bg-surface py-0.5 pl-3 pr-1 text-xs text-muted md:py-1 md:pr-2">
+              <span>Tocá una materia para marcar su estado y ver qué correlativas necesita o desbloquea.</span>
+              <button
+                type="button"
+                onClick={markInteracted}
+                aria-label="Ocultar ayuda"
+                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded p-1 text-muted transition hover:bg-surface-2 hover:text-fg md:min-h-0 md:min-w-0"
+              >
+                <Icon name="x" className="h-3.5 w-3.5" />
+              </button>
             </div>
           </div>
         )}
-      </div>
 
-      {/* Chips de estado y mini leyenda condicional (solo en escritorio) */}
-      <div className="hidden px-4 pb-1 pt-2.5 sm:px-6 md:block">
-        <Legend showArrowLegend={showArrowLegendDesktop} />
-      </div>
-
-      {/* Ayuda inicial chica: solo hasta la primera interacción */}
-      {!hintSeen && (
-        <div className="px-4 pt-2 sm:px-6">
-          <div className="inline-flex max-w-full items-center gap-2 rounded-lg border border-border bg-surface py-0.5 pl-3 pr-1 text-xs text-muted md:py-1 md:pr-2">
-            <span>Tocá una materia para marcar su estado y ver qué correlativas necesita o desbloquea.</span>
-            <button
-              type="button"
-              onClick={markInteracted}
-              aria-label="Ocultar ayuda"
-              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded p-1 text-muted transition hover:bg-surface-2 hover:text-fg md:min-h-0 md:min-w-0"
-            >
-              <Icon name="x" className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Dos zonas en desktop; en modo Mapa mobile el padding inferior acompaña la altura actual de la hoja */}
-      <div className="md:flex md:items-start">
-        <main
-          id="contenido"
-          tabIndex={-1}
-          style={
-            nonModalMobileSheet && selection !== null && sheetHeight > 0
-              ? { paddingBottom: `${sheetHeight + 16}px` }
-              : undefined
-          }
-          className="min-w-0 flex-1 py-3"
-        >
-          {view === 'mapa' ? (
-            <CareerMap
+        {/* Dos zonas en desktop; en "Mapa de rutas" mobile el padding inferior acompaña la altura actual de la hoja */}
+        <div className="flex-1 md:flex md:items-start">
+          <main
+            id="contenido"
+            tabIndex={-1}
+            style={
+              nonModalMobileSheet && selection !== null && sheetHeight > 0
+                ? { paddingBottom: `${sheetHeight + 16}px` }
+                : undefined
+            }
+            className="min-w-0 flex-1 py-3"
+          >
+            {view === 'mapa' ? (
+              <CareerMap
+                career={career}
+                progress={state.statuses}
+                choices={state.slotChoices}
+                selection={selection}
+                showAllEdges={showAllEdges}
+                mobileMapMode={mobileMapMode}
+                bottomSheetHeight={nonModalMobileSheet ? sheetHeight : 0}
+                onSelect={handleMapCardSelect}
+                onClearSelection={closePanel}
+              />
+            ) : (
+              <ListView
+                career={career}
+                progress={state.statuses}
+                choices={state.slotChoices}
+                selection={selection}
+                onSelect={handleSelect}
+              />
+            )}
+          </main>
+          {selection && (
+            <DetailPanel
               career={career}
               progress={state.statuses}
               choices={state.slotChoices}
               selection={selection}
-              showAllEdges={showAllEdges}
-              mobileMapMode={mobileMapMode}
-              bottomSheetHeight={nonModalMobileSheet ? sheetHeight : 0}
-              onSelect={handleMapCardSelect}
-              onClearSelection={closePanel}
-            />
-          ) : (
-            <ListView
-              career={career}
-              progress={state.statuses}
-              choices={state.slotChoices}
-              selection={selection}
+              collapsibleMobile={nonModalMobileSheet}
+              sheetMode={sheetMode}
+              onSheetModeChange={setSheetMode}
+              onHeightChange={setSheetHeight}
+              onFitRoute={nonModalMobileSheet ? handleRequestFitRoute : undefined}
               onSelect={handleSelect}
+              onClose={closePanel}
+              onSetStatus={handleSetStatus}
+              onChooseOption={handleChooseOption}
             />
           )}
-        </main>
-        {selection && (
-          <DetailPanel
-            career={career}
-            progress={state.statuses}
-            choices={state.slotChoices}
-            selection={selection}
-            collapsibleMobile={nonModalMobileSheet}
-            sheetMode={sheetMode}
-            onSheetModeChange={setSheetMode}
-            onHeightChange={setSheetHeight}
-            onFitRoute={nonModalMobileSheet ? handleRequestFitRoute : undefined}
-            onSelect={handleSelect}
-            onClose={closePanel}
-            onSetStatus={handleSetStatus}
-            onChooseOption={handleChooseOption}
-          />
-        )}
+        </div>
       </div>
 
       {isFullscreen && !isDesktop && (
