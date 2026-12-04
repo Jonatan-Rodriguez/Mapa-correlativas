@@ -1,10 +1,30 @@
-import type { Edge } from '../engine';
+import { dependencyEdges, relatedCodes } from '../engine';
+import type { Career, Edge, SlotChoices } from '../engine';
+import { selectionForCode, selectionKey } from './meta';
+import type { Selection } from './meta';
 
 export interface Rect {
   l: number;
   t: number;
   r: number;
   b: number;
+}
+
+export interface ViewportBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface ContentBoxMetrics {
+  rect: ViewportBox;
+  offsetWidth: number;
+  offsetHeight: number;
+  scrollWidth: number;
+  scrollHeight: number;
+  scrollLeft?: number;
+  scrollTop?: number;
 }
 
 export interface CardBox extends Rect {
@@ -42,6 +62,137 @@ interface Interval {
 }
 
 const f = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * Convierte el rectángulo de un elemento (medido en el viewport) a coordenadas locales del
+ * contenedor de contenido del mapa, compensando cualquier scroll y factor de escala (zoom CSS).
+ */
+export function rectInContentSpace(elRect: ViewportBox, content: ContentBoxMetrics): Rect {
+  const scaleX =
+    content.offsetWidth > 0 && content.rect.width > 0 ? content.rect.width / content.offsetWidth : 1;
+  const scaleY =
+    content.offsetHeight > 0 && content.rect.height > 0 ? content.rect.height / content.offsetHeight : 1;
+  const sl = content.scrollLeft ?? 0;
+  const st = content.scrollTop ?? 0;
+  const l = (elRect.left - content.rect.left) / scaleX + sl;
+  const t = (elRect.top - content.rect.top) / scaleY + st;
+  return {
+    l,
+    t,
+    r: l + elRect.width / scaleX,
+    b: t + elRect.height / scaleY,
+  };
+}
+
+/**
+ * Tamaño total del lienzo SVG para cubrir todo el contenido desplazable del mapa (no solo el viewport)
+ * más cualquier carril inferior ocupado por las flechas.
+ */
+export function computeContentSize(
+  content: Pick<ContentBoxMetrics, 'rect' | 'offsetWidth' | 'offsetHeight' | 'scrollWidth' | 'scrollHeight'>,
+  maxRouteBottom = 0,
+): { width: number; height: number } {
+  const scaleX =
+    content.offsetWidth > 0 && content.rect.width > 0 ? content.rect.width / content.offsetWidth : 1;
+  const scaleY =
+    content.offsetHeight > 0 && content.rect.height > 0 ? content.rect.height / content.offsetHeight : 1;
+  const unscaledRectW = scaleX > 0 ? Math.round(content.rect.width / scaleX) : 0;
+  const unscaledRectH = scaleY > 0 ? Math.round(content.rect.height / scaleY) : 0;
+
+  const width = Math.max(content.scrollWidth, content.offsetWidth, unscaledRectW);
+  const height = Math.max(content.scrollHeight, content.offsetHeight, unscaledRectH, Math.ceil(maxRouteBottom + 10));
+  return { width, height };
+}
+
+export type ArrowKind = 'in' | 'out' | 'all';
+
+export interface ActiveConnectionMeta {
+  spec: ConnectionSpec;
+  kind: ArrowKind;
+  direct: boolean;
+}
+
+export interface ChainHighlight {
+  focusSet: Set<string>;
+  up: Set<string>;
+  down: Set<string>;
+  keys: Set<string>;
+}
+
+function focusSubjectCodes(career: Career, choices: SlotChoices, sel: Selection): string[] {
+  if (sel.kind === 'subject') return [sel.code];
+  const slot = career.slots.find((s) => s.id === sel.id);
+  if (!slot) return [];
+  const chosen = slot.options.find((o) => o.code === choices[slot.id]);
+  return chosen ? [chosen.code] : slot.options.map((o) => o.code);
+}
+
+/** Calcula el conjunto completo de nodos de la cadena (ancestros y descendientes transitivos) para una selección. */
+export function computeChainHighlight(
+  career: Career,
+  choices: SlotChoices,
+  focus: Selection | null,
+): ChainHighlight | null {
+  if (!focus) return null;
+  const codes = focusSubjectCodes(career, choices, focus);
+  const focusSet = new Set(codes);
+  const up = new Set(codes);
+  const down = new Set(codes);
+  for (const code of codes) {
+    const { ancestors, descendants } = relatedCodes(career, code);
+    ancestors.forEach((c) => up.add(c));
+    descendants.forEach((c) => down.add(c));
+  }
+  const keys = new Set<string>([selectionKey(focus)]);
+  for (const code of [...up, ...down]) {
+    keys.add(selectionKey(selectionForCode(career, code)));
+  }
+  return { focusSet, up, down, keys };
+}
+
+/** Construye todas las conexiones de flechas para la cadena activa (o para todo el grafo si `showAll` es true). */
+export function buildActiveConnections(
+  career: Career,
+  highlight: ChainHighlight | null,
+  showAll: boolean,
+  precomputedEdges?: Edge[],
+): ActiveConnectionMeta[] {
+  const edges = precomputedEdges ?? dependencyEdges(career);
+  const keyOf = (code: string) => selectionKey(selectionForCode(career, code));
+  const metaById = new Map<string, ActiveConnectionMeta>();
+
+  const addEdge = (edge: Edge, kind: ArrowKind, direct: boolean) => {
+    const fromKey = keyOf(edge.from);
+    const toKey = keyOf(edge.to);
+    if (fromKey === toKey) return;
+    const id = `${fromKey}>${toKey}`;
+    const existing = metaById.get(id);
+    if (existing) {
+      existing.spec.pairs.push(edge);
+      if (direct) existing.direct = true;
+    } else {
+      metaById.set(id, {
+        spec: { id, fromKey, toKey, pairs: [edge] },
+        kind,
+        direct,
+      });
+    }
+  };
+
+  if (highlight) {
+    for (const edge of edges) {
+      if (highlight.up.has(edge.from) && highlight.up.has(edge.to)) {
+        addEdge(edge, 'in', highlight.focusSet.has(edge.to));
+      } else if (highlight.down.has(edge.from) && highlight.down.has(edge.to)) {
+        addEdge(edge, 'out', highlight.focusSet.has(edge.from));
+      }
+    }
+  } else if (showAll) {
+    for (const edge of edges) addEdge(edge, 'all', false);
+  }
+
+  return [...metaById.values()];
+}
 
 /** Convierte una polilínea ortogonal en un path SVG con esquinas redondeadas. */
 export function pointsToRoundedPath(raw: { x: number; y: number }[], maxRadius = 7): string {

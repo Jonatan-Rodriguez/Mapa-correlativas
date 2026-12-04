@@ -60,8 +60,10 @@ export default function FullscreenMap({
 
   const minScale = computeMinScale(content.w, viewport.w, 12);
   const [zoomPct, setZoomPct] = useState(100);
+  const [recalcSignal, setRecalcSignal] = useState(0);
   const transformRef = useRef<Transform>({ tx: 12, ty: 12, scale: 1 });
   const animFrameRef = useRef<number>(0);
+  const wheelTimerRef = useRef<number>(0);
   const initializedRef = useRef(false);
   const handledSignalRef = useRef(0);
   const pannedSelectionRef = useRef<string | null>(selection ? selectionKey(selection) : null);
@@ -104,6 +106,7 @@ export default function FullscreenMap({
       cancelAnim();
       if (prefersReducedMotion() || durationMs <= 0) {
         applyTransform(target);
+        setRecalcSignal((n) => n + 1);
         return;
       }
       const start = { ...transformRef.current };
@@ -120,6 +123,7 @@ export default function FullscreenMap({
           animFrameRef.current = requestAnimationFrame(step);
         } else {
           animFrameRef.current = 0;
+          setRecalcSignal((n) => n + 1);
         }
       };
       animFrameRef.current = requestAnimationFrame(step);
@@ -127,7 +131,13 @@ export default function FullscreenMap({
     [applyTransform, cancelAnim],
   );
 
-  useEffect(() => () => cancelAnim(), [cancelAnim]);
+  useEffect(
+    () => () => {
+      cancelAnim();
+      window.clearTimeout(wheelTimerRef.current);
+    },
+    [cancelAnim],
+  );
 
   // Bloquea el scroll de la página de fondo mientras el overlay esté abierto
   useEffect(() => {
@@ -148,8 +158,24 @@ export default function FullscreenMap({
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
-    return () => ro.disconnect();
+    window.addEventListener('orientationchange', update);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('orientationchange', update);
+    };
   }, []);
+
+  // Re-ajusta escala y paneo dentro de los límites al rotar el celular o cambiar el área visible
+  useEffect(() => {
+    if (!initializedRef.current || animFrameRef.current !== 0 || viewport.w <= 0 || content.w <= 0) return;
+    const cur = transformRef.current;
+    const nextScale = clampScale(cur.scale, minScale, MAX_SCALE);
+    const clamped = clampPan(cur.tx, cur.ty, nextScale, content, viewport);
+    if (clamped.tx !== cur.tx || clamped.ty !== cur.ty || nextScale !== cur.scale) {
+      applyTransform({ tx: clamped.tx, ty: clamped.ty, scale: nextScale });
+    }
+    setRecalcSignal((n) => n + 1);
+  }, [applyTransform, content, minScale, viewport]);
 
   const handleLayoutMeasured = useCallback((info: MapLayoutInfo) => {
     cardsRef.current = info.cards;
@@ -382,6 +408,7 @@ export default function FullscreenMap({
     if (pointersRef.current.size === 0) {
       if (gestureRef.current.moved) {
         suppressClickUntilRef.current = performance.now() + 140;
+        setRecalcSignal((n) => n + 1);
       }
       gestureRef.current.moved = false;
     }
@@ -478,6 +505,8 @@ export default function FullscreenMap({
             { bottom: bottomSheetHeight },
           );
           applyTransform(next);
+          window.clearTimeout(wheelTimerRef.current);
+          wheelTimerRef.current = window.setTimeout(() => setRecalcSignal((n) => n + 1), 120);
         }}
         onClickCapture={(e) => {
           if (performance.now() < suppressClickUntilRef.current) {
@@ -508,6 +537,7 @@ export default function FullscreenMap({
             selection={selection}
             mobileMapMode="mapa"
             canvasMode
+            recalcSignal={recalcSignal}
             onLayoutMeasured={handleLayoutMeasured}
             onSelect={onSelect}
             onClearSelection={onClearSelection}

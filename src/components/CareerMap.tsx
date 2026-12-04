@@ -5,17 +5,22 @@ import {
   dependencyEdges,
   findSubject,
   getSubjectView,
-  relatedCodes,
 } from '../engine';
-import type { Career, Edge, Progress, SlotChoices } from '../engine';
+import type { Career, Progress, SlotChoices } from '../engine';
 import type { MobileMapMode } from '../store/storage';
 import SlotCard from './SlotCard';
 import SubjectCard from './SubjectCard';
 import { Icon } from './icons';
-import { selectionForCode, selectionKey, yearOf } from './meta';
+import { selectionKey, yearOf } from './meta';
 import type { Selection } from './meta';
-import { routeConnections } from './routing';
-import type { CardBox, ColBox, ConnectionSpec } from './routing';
+import {
+  buildActiveConnections,
+  computeChainHighlight,
+  computeContentSize,
+  rectInContentSpace,
+  routeConnections,
+} from './routing';
+import type { ArrowKind, CardBox, ColBox, ContentBoxMetrics } from './routing';
 import { useMediaQuery } from './useMediaQuery';
 
 export interface MapLayoutInfo {
@@ -33,34 +38,17 @@ interface Props {
   mobileMapMode?: MobileMapMode;
   bottomSheetHeight?: number;
   canvasMode?: boolean;
+  recalcSignal?: number;
   onLayoutMeasured?: (info: MapLayoutInfo) => void;
   onSelect: (selection: Selection) => void;
   onClearSelection?: () => void;
 }
-
-type ArrowKind = 'in' | 'out' | 'all';
 
 interface DrawPath {
   id: string;
   d: string;
   kind: ArrowKind;
   direct: boolean;
-}
-
-interface Highlight {
-  focusSet: Set<string>;
-  up: Set<string>;
-  down: Set<string>;
-  keys: Set<string>;
-}
-
-/** Códigos de materia que representa una selección (un slot sin elegir representa todas sus opciones). */
-function focusCodes(career: Career, choices: SlotChoices, sel: Selection): string[] {
-  if (sel.kind === 'subject') return [sel.code];
-  const slot = career.slots.find((s) => s.id === sel.id);
-  if (!slot) return [];
-  const chosen = slot.options.find((o) => o.code === choices[slot.id]);
-  return chosen ? [chosen.code] : slot.options.map((o) => o.code);
 }
 
 function yearOfSelection(career: Career, sel: Selection): number | null {
@@ -99,6 +87,7 @@ const CareerMap = memo(function CareerMap({
   mobileMapMode = 'anios',
   bottomSheetHeight = 0,
   canvasMode = false,
+  recalcSignal = 0,
   onLayoutMeasured,
   onSelect,
   onClearSelection,
@@ -156,88 +145,52 @@ const CareerMap = memo(function CareerMap({
   const effectiveShowAll = isDesktop && showAllEdges;
 
   const edges = useMemo(() => dependencyEdges(career), [career]);
-  const keyOf = useCallback((code: string) => selectionKey(selectionForCode(career, code)), [career]);
 
-  const highlight: Highlight | null = useMemo(() => {
-    if (!focus) return null;
-    const codes = focusCodes(career, choices, focus);
-    const focusSet = new Set(codes);
-    const up = new Set(codes);
-    const down = new Set(codes);
-    for (const code of codes) {
-      const { ancestors, descendants } = relatedCodes(career, code);
-      ancestors.forEach((c) => up.add(c));
-      descendants.forEach((c) => down.add(c));
-    }
-    const keys = new Set<string>([selectionKey(focus)]);
-    for (const code of [...up, ...down]) keys.add(keyOf(code));
-    return { focusSet, up, down, keys };
-  }, [career, choices, focus, keyOf]);
+  const highlight = useMemo(
+    () => (showAccordion ? null : computeChainHighlight(career, choices, focus)),
+    [career, choices, focus, showAccordion],
+  );
 
-  const activeSpecs = useMemo(() => {
-    if (showAccordion) return [];
-    const metaById = new Map<string, { spec: ConnectionSpec; kind: ArrowKind; direct: boolean }>();
-
-    const addEdge = (edge: Edge, kind: ArrowKind, direct: boolean) => {
-      const fromKey = keyOf(edge.from);
-      const toKey = keyOf(edge.to);
-      if (fromKey === toKey) return;
-      const id = `${fromKey}>${toKey}`;
-      const existing = metaById.get(id);
-      if (existing) {
-        existing.spec.pairs.push(edge);
-        if (direct) existing.direct = true;
-      } else {
-        metaById.set(id, {
-          spec: { id, fromKey, toKey, pairs: [edge] },
-          kind,
-          direct,
-        });
-      }
-    };
-
-    if (highlight) {
-      for (const edge of edges) {
-        if (highlight.up.has(edge.from) && highlight.up.has(edge.to)) {
-          addEdge(edge, 'in', highlight.focusSet.has(edge.to));
-        } else if (highlight.down.has(edge.from) && highlight.down.has(edge.to)) {
-          addEdge(edge, 'out', highlight.focusSet.has(edge.from));
-        }
-      }
-    } else if (effectiveShowAll) {
-      for (const edge of edges) addEdge(edge, 'all', false);
-    }
-
-    return [...metaById.values()];
-  }, [edges, effectiveShowAll, highlight, keyOf, showAccordion]);
+  const activeSpecs = useMemo(
+    () => (showAccordion ? [] : buildActiveConnections(career, highlight, effectiveShowAll, edges)),
+    [career, edges, effectiveShowAll, highlight, showAccordion],
+  );
 
   const measure = useCallback(() => {
     const wrap = wrapRef.current;
     if (!wrap || showAccordion) return;
     const wr = wrap.getBoundingClientRect();
-    const unscaledW = wrap.offsetWidth || Math.round(wr.width);
-    const unscaledH = wrap.offsetHeight || Math.round(wr.height);
-    const scaleX = unscaledW > 0 && wr.width > 0 ? wr.width / unscaledW : 1;
-    const scaleY = unscaledH > 0 && wr.height > 0 ? wr.height / unscaledH : 1;
+    const contentMetrics: ContentBoxMetrics = {
+      rect: { left: wr.left, top: wr.top, width: wr.width, height: wr.height },
+      offsetWidth: wrap.offsetWidth,
+      offsetHeight: wrap.offsetHeight,
+      scrollWidth: wrap.scrollWidth,
+      scrollHeight: wrap.scrollHeight,
+      scrollLeft: wrap.scrollLeft,
+      scrollTop: wrap.scrollTop,
+    };
 
     const cards = new Map<string, CardBox>();
     wrap.querySelectorAll<HTMLElement>('[data-card]').forEach((el) => {
       const r = el.getBoundingClientRect();
+      const box = rectInContentSpace(
+        { left: r.left, top: r.top, width: r.width, height: r.height },
+        contentMetrics,
+      );
       const col = Number(el.dataset.col ?? '1');
-      cards.set(el.dataset.card as string, {
-        l: (r.left - wr.left) / scaleX,
-        t: (r.top - wr.top) / scaleY,
-        r: (r.right - wr.left) / scaleX,
-        b: (r.bottom - wr.top) / scaleY,
-        col,
-      });
+      cards.set(el.dataset.card as string, { ...box, col });
     });
 
-    onLayoutMeasured?.({ width: unscaledW, height: unscaledH, cards });
+    const baseSize = computeContentSize(contentMetrics, 0);
+    onLayoutMeasured?.({ width: baseSize.width, height: baseSize.height, cards });
 
     if (activeSpecs.length === 0) {
       setPaths((prev) => (prev.length === 0 ? prev : []));
-      setSize((prev) => (prev.w === unscaledW && prev.h === unscaledH ? prev : { w: unscaledW, h: unscaledH }));
+      setSize((prev) =>
+        prev.w === baseSize.width && prev.h === baseSize.height
+          ? prev
+          : { w: baseSize.width, h: baseSize.height },
+      );
       return;
     }
 
@@ -245,8 +198,16 @@ const CareerMap = memo(function CareerMap({
     wrap.querySelectorAll<HTMLElement>('[data-col-box]').forEach((colEl) => {
       const col = Number(colEl.dataset.colBox ?? '1');
       const cr = colEl.getBoundingClientRect();
+      const colBox = rectInContentSpace(
+        { left: cr.left, top: cr.top, width: cr.width, height: cr.height },
+        contentMetrics,
+      );
       const headerEl = colEl.querySelector<HTMLElement>('[data-col-header]');
       const hr = headerEl ? headerEl.getBoundingClientRect() : cr;
+      const headerBox = rectInContentSpace(
+        { left: hr.left, top: hr.top, width: hr.width, height: hr.height },
+        contentMetrics,
+      );
       const colCards: { l: number; t: number; r: number; b: number }[] = [];
       colEl.querySelectorAll<HTMLElement>('[data-card]').forEach((cardEl) => {
         const b = cards.get(cardEl.dataset.card as string);
@@ -254,9 +215,9 @@ const CareerMap = memo(function CareerMap({
       });
       columns.set(col, {
         col,
-        l: (cr.left - wr.left) / scaleX,
-        r: (cr.right - wr.left) / scaleX,
-        headerBottom: (hr.bottom - wr.top) / scaleY,
+        l: colBox.l,
+        r: colBox.r,
+        headerBottom: headerBox.b,
         cards: colCards,
       });
     });
@@ -273,11 +234,13 @@ const CareerMap = memo(function CareerMap({
       return { id: r.id, d: r.d, kind: m.kind, direct: m.direct };
     });
 
+    const fullSize = computeContentSize(contentMetrics, maxBottom);
     setPaths((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
-    setSize((prev) => {
-      const h = Math.max(unscaledH, Math.ceil(maxBottom + 10));
-      return prev.w === unscaledW && prev.h === h ? prev : { w: unscaledW, h: h };
-    });
+    setSize((prev) =>
+      prev.w === fullSize.width && prev.h === fullSize.height
+        ? prev
+        : { w: fullSize.width, h: fullSize.height },
+    );
   }, [activeSpecs, onLayoutMeasured, showAccordion]);
 
   useLayoutEffect(() => {
@@ -285,22 +248,40 @@ const CareerMap = memo(function CareerMap({
     const wrap = wrapRef.current;
     if (!wrap) return;
     let frame = 0;
+    let orientTimer = 0;
     const schedule = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(measure);
     };
+    const onOrientationChange = () => {
+      schedule();
+      window.clearTimeout(orientTimer);
+      orientTimer = window.setTimeout(schedule, 140);
+    };
+
     measure();
+    schedule();
+
     const observer = new ResizeObserver(schedule);
     observer.observe(wrap);
-    wrap.querySelectorAll('[data-card]').forEach((el) => observer.observe(el));
+    if (scrollerRef.current) observer.observe(scrollerRef.current);
+    wrap.querySelectorAll('[data-col-box], [data-card]').forEach((el) => observer.observe(el));
+
     window.addEventListener('resize', schedule);
+    window.addEventListener('orientationchange', onOrientationChange);
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', schedule);
     void document.fonts?.ready.then(schedule);
+
     return () => {
       cancelAnimationFrame(frame);
+      window.clearTimeout(orientTimer);
       observer.disconnect();
       window.removeEventListener('resize', schedule);
+      window.removeEventListener('orientationchange', onOrientationChange);
+      vv?.removeEventListener('resize', schedule);
     };
-  }, [choices, compact, measure, progress, showAccordion]);
+  }, [choices, compact, measure, progress, recalcSignal, showAccordion]);
 
   // Posiciona la tarjeta seleccionada a la vista sobre la hoja inferior actual sin cambiar el zoom
   useEffect(() => {
@@ -455,13 +436,15 @@ const CareerMap = memo(function CareerMap({
   // ── Grilla por años y cuatrimestres + flechas ortogonales SVG (escritorio y variante compacta en mobile) ──
   const layout = compact ? COMPACT_LAYOUT : DESKTOP_LAYOUT;
   const dim = (key: string) => highlight !== null && !highlight.keys.has(key);
+  const yearMinWidths = yearCols.map((cols) => {
+    const n = cols.length;
+    return n * layout.colMin + (n - 1) * layout.intraGap + layout.bandPad;
+  });
   const gridTemplateColumns = yearCols
-    .map((cols) => {
-      const n = cols.length;
-      const minW = n * layout.colMin + (n - 1) * layout.intraGap + layout.bandPad;
-      return `minmax(${minW}px, ${n}fr)`;
-    })
+    .map((cols, idx) => `minmax(${yearMinWidths[idx]}px, ${cols.length}fr)`)
     .join(' ');
+  const minWrapWidth =
+    yearMinWidths.reduce((s, w) => s + w, 0) + Math.max(0, years.length - 1) * layout.interGap;
   const maxWrapWidth =
     cuatrimestres.length * layout.colMax +
     yearCols.reduce((s, cols) => s + (cols.length - 1) * layout.intraGap + layout.bandPad, 0) +
@@ -490,10 +473,11 @@ const CareerMap = memo(function CareerMap({
     >
       <div
         ref={wrapRef}
-        className="relative isolate grid items-stretch pb-5"
+        className="relative isolate grid items-stretch pb-6"
         style={{
           gridTemplateColumns,
           columnGap: `${layout.interGap}px`,
+          minWidth: `${minWrapWidth}px`,
           maxWidth: `${maxWrapWidth}px`,
         }}
       >
@@ -610,11 +594,12 @@ const CareerMap = memo(function CareerMap({
           );
         })}
 
-        {/* Capa SVG z-10: por encima del fondo de banda de año, pero DETRÁS de encabezados y tarjetas opacas (z-20) */}
+        {/* Capa SVG z-10: dentro del contenedor desplazable con tamaño total del contenido, detrás de tarjetas opacas (z-20) */}
         <svg
-          className="pointer-events-none absolute left-0 top-0 z-10 overflow-hidden"
+          className="pointer-events-none absolute left-0 top-0 z-10 overflow-visible"
           width={size.w}
           height={size.h}
+          viewBox={size.w > 0 && size.h > 0 ? `0 0 ${size.w} ${size.h}` : undefined}
           aria-hidden="true"
           focusable="false"
         >
